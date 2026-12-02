@@ -1,0 +1,2423 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bird's Eye — Precision Media Player &amp; Inspector</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            obsidian: {
+              950: '#090a0d',
+              900: '#0e1015',
+              850: '#13161d',
+              800: '#181c24',
+              750: '#1e232d',
+              700: '#252b37',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #090a0d;
+      color: #e2e8f0;
+      font-family: 'Inter', system-ui, sans-serif;
+    }
+    /* Custom subtle dark scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0e1015; }
+    ::-webkit-scrollbar-thumb { background: #252b37; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #374151; }
+
+    /* Custom studio range sliders */
+    input[type="range"].studio-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: #1e232d;
+      height: 5px;
+      border-radius: 999px;
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"].studio-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: #f59e0b;
+      border: 2px solid #090a0d;
+      box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.5);
+      cursor: pointer;
+      transition: transform 0.1s ease;
+    }
+    input[type="range"].studio-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.18);
+    }
+    input[type="range"].studio-slider::-moz-range-thumb {
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: #f59e0b;
+      border: 2px solid #090a0d;
+      cursor: pointer;
+    }
+
+    /* Fullscreen Cinema Mode hides top bar cleanly */
+    body.cinema-mode #app-header {
+      display: none !important;
+    }
+    body.cinema-mode #cinema-exit-hud {
+      display: flex !important;
+    }
+
+    /* Checkerboard background for transparent PNG/SVG inspection */
+    .alpha-checker {
+      background-image:
+        linear-gradient(45deg, #151821 25%, transparent 25%),
+        linear-gradient(-45deg, #151821 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #151821 75%),
+        linear-gradient(-45deg, transparent 75%, #151821 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+    }
+  </style>
+</head>
+<body class="flex flex-col h-screen w-screen bg-obsidian-950 text-slate-200 select-none overflow-hidden">
+
+  <!-- TOP BROADCAST HEADER BAR -->
+  <header id="app-header" class="h-11 shrink-0 bg-obsidian-900 border-b border-[#23262e] px-3 flex items-center justify-between gap-2 z-30">
+    <!-- Brand & File Loader -->
+    <div class="flex items-center gap-2.5 min-w-0">
+      <div class="flex items-center gap-2 shrink-0">
+        <div class="w-6 h-6 rounded bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="9" />
+            <circle cx="12" cy="12" r="3" />
+            <path stroke-linecap="round" d="M12 3v2m0 14v2M3 12h2m14 0h2" />
+          </svg>
+        </div>
+        <span class="font-semibold text-xs tracking-wider uppercase text-slate-100">Bird's Eye</span>
+      </div>
+
+      <div class="h-4 w-[1px] bg-[#262a32] shrink-0"></div>
+
+      <button id="open-file-btn" class="flex items-center gap-1.5 px-2.5 py-1 rounded bg-amber-500 hover:bg-amber-400 text-obsidian-950 font-semibold text-xs transition-colors cursor-pointer shrink-0">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+        </svg>
+        <span>Open Media</span>
+      </button>
+
+      <!-- Active File Metadata Badges -->
+      <div id="media-meta-bar" class="hidden md:flex items-center gap-1.5 min-w-0 text-[11px] font-mono">
+        <span id="meta-filename" class="text-slate-200 truncate max-w-[190px] lg:max-w-[280px] font-sans font-medium">No File Loaded</span>
+        <span id="meta-res" class="px-1.5 py-0.5 rounded bg-obsidian-750 text-amber-400 border border-[#262a32]">1920×1080</span>
+        <span id="meta-fps" class="px-1.5 py-0.5 rounded bg-obsidian-750 text-slate-300 border border-[#262a32]">30.00 FPS</span>
+        <span id="meta-codec" class="px-1.5 py-0.5 rounded bg-obsidian-750 text-slate-400 border border-[#262a32] uppercase">MP4</span>
+      </div>
+    </div>
+
+    <!-- Hidden Multi-File Input -->
+    <input id="file-input" type="file" multiple accept="video/*,audio/*,image/*,.mp4,.webm,.mov,.mkv,.mp3,.wav,.ogg,.flac,.m4a,.aac,.png,.jpg,.jpeg,.webp" class="hidden" />
+
+    <!-- Right Header Controls: Terminate, Playlist, Saved Vault, Snapshot, Shortcuts, Fullscreen -->
+    <div class="flex items-center gap-1.5 shrink-0">
+      <button id="terminate-btn" class="hidden flex items-center gap-1.5 px-2.5 py-1 rounded bg-red-500/15 hover:bg-red-500/25 border border-red-500/40 text-xs font-semibold text-red-400 hover:text-red-300 transition-colors cursor-pointer" title="Terminate active media & remove from Bird's Eye and Playlist (Delete / Backspace)">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+        <span>Terminate</span>
+      </button>
+
+      <button id="playlist-toggle-btn" class="flex items-center gap-1.5 px-2.5 py-1 rounded bg-obsidian-750 hover:bg-obsidian-700 border border-[#262a32] text-xs font-medium text-slate-200 transition-colors cursor-pointer" title="Toggle Multi-File Playlist Queue">
+        <svg class="w-3.5 h-3.5 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25H12" />
+        </svg>
+        <span class="hidden sm:inline">Playlist</span>
+        <span id="playlist-count-badge" class="px-1.5 py-0.2 rounded bg-obsidian-950 border border-[#262a32] font-mono text-[10px] text-amber-400">0</span>
+      </button>
+
+      <button id="vault-toggle-btn" class="flex items-center gap-1.5 px-2.5 py-1 rounded bg-obsidian-750 hover:bg-obsidian-700 border border-[#262a32] text-xs font-medium text-slate-200 transition-colors cursor-pointer" title="Saved Sessions Vault (IndexedDB)">
+        <svg class="w-3.5 h-3.5 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M20.25 6.375c0 2.278-3.694 4.125-8.25 4.125S3.75 8.653 3.75 6.375m16.5 0c0-2.278-3.694-4.125-8.25-4.125S3.75 4.097 3.75 6.375m16.5 0v11.25c0 2.278-3.694 4.125-8.25 4.125s-8.25-1.847-8.25-4.125V6.375" />
+        </svg>
+        <span class="hidden sm:inline">Vault</span>
+        <span id="vault-count-badge" class="px-1.5 py-0.2 rounded bg-obsidian-950 border border-[#262a32] font-mono text-[10px] text-emerald-400">0</span>
+      </button>
+
+      <button id="snapshot-btn" class="flex items-center gap-1.5 px-2.5 py-1 rounded bg-obsidian-750 hover:bg-obsidian-700 border border-[#262a32] text-xs font-medium text-slate-200 transition-colors cursor-pointer" title="Export Full-Resolution Frame PNG (S)">
+        <svg class="w-3.5 h-3.5 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0z" />
+        </svg>
+        <span class="hidden lg:inline">Snapshot</span>
+      </button>
+
+      <button id="inspector-toggle-btn" class="flex items-center gap-1.5 px-2.5 py-1 rounded bg-obsidian-750 hover:bg-obsidian-700 border border-[#262a32] text-xs font-medium text-slate-200 transition-colors cursor-pointer" title="Toggle Inspector Panel">
+        <svg class="w-3.5 h-3.5 text-slate-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 6h9.75M10.5 6a1.5 1.5 0 11-3 0m3 0a1.5 1.5 0 10-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-9.75 0h9.75" />
+        </svg>
+        <span class="hidden md:inline">Inspector</span>
+      </button>
+
+      <button id="fullscreen-btn" class="p-1.5 rounded bg-obsidian-750 hover:bg-obsidian-700 border border-[#262a32] text-slate-200 transition-colors cursor-pointer" title="Fullscreen Cinema Mode (F)">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15M20.25 3.75h-4.5m4.5 0v4.5m0-4.5L15 9m5.25 11.25h-4.5m4.5 0v-4.5m0 4.5L15 15" />
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE AREA -->
+  <div class="flex-1 flex min-h-0 relative overflow-hidden">
+
+    <!-- CENTER STAGE / BIRD'S EYE VIEWPORT -->
+    <main id="viewport-stage" class="flex-1 relative bg-obsidian-950 overflow-hidden flex items-center justify-center cursor-grab active:cursor-grabbing">
+
+      <!-- Subtle Cinema Exit Button (visible only in Fullscreen Cinema Mode) -->
+      <div id="cinema-exit-hud" class="hidden absolute top-3 left-3 z-40 items-center gap-2">
+        <button id="exit-cinema-btn" class="flex items-center gap-1.5 px-3 py-1.5 rounded bg-obsidian-900/90 hover:bg-obsidian-800 border border-[#2e333e] text-xs font-medium text-slate-200 shadow-lg backdrop-blur cursor-pointer">
+          <svg class="w-3.5 h-3.5 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 9V4.5M9 9H4.5M9 9L3.75 3.75M9 15v4.5M9 15H4.5M9 15l-5.25 5.25M15 9h4.5M15 9V4.5M15 9l5.25-5.25M15 15h4.5M15 15v4.5m0-4.5l5.25 5.25" />
+          </svg>
+          <span>Exit Fullscreen</span>
+        </button>
+      </div>
+
+      <!-- Hidden Source Media Elements -->
+      <video id="source-video" class="hidden" playsinline crossorigin="anonymous"></video>
+      <img id="source-image" class="hidden" alt="Source Still" />
+
+      <!-- High-Resolution Pan/Zoom Render Surface -->
+      <div id="transform-layer" class="origin-center will-change-transform flex items-center justify-center">
+        <canvas id="stage-canvas" class="block shadow-2xl rounded-sm"></canvas>
+      </div>
+
+      <!-- Safe Title / Composition Aspect Crop Matte Overlay -->
+      <div id="crop-matte-overlay" class="pointer-events-none absolute inset-0 hidden items-center justify-center z-10">
+        <div id="crop-matte-box" class="border-2 border-amber-400/75 shadow-[0_0_0_9999px_rgba(9,10,13,0.68)] transition-all"></div>
+      </div>
+
+      <!-- Center Rule-of-Thirds / Crosshair Reticle Overlay -->
+      <div id="grid-overlay" class="pointer-events-none absolute inset-0 hidden z-10">
+        <div class="w-full h-full grid grid-cols-3 grid-rows-3">
+          <div class="border-r border-b border-white/15"></div>
+          <div class="border-r border-b border-white/15"></div>
+          <div class="border-b border-white/15"></div>
+          <div class="border-r border-b border-white/15"></div>
+          <div class="border-r border-b border-white/15 relative">
+            <div class="absolute inset-0 flex items-center justify-center">
+              <div class="w-5 h-[1px] bg-amber-400/60"></div>
+              <div class="h-5 w-[1px] bg-amber-400/60 absolute"></div>
+            </div>
+          </div>
+          <div class="border-b border-white/15"></div>
+          <div class="border-r border-white/15"></div>
+          <div class="border-r border-white/15"></div>
+          <div></div>
+        </div>
+      </div>
+
+      <!-- BIRD'S EYE MINI-MAP NAVIGATOR (Top-Right HUD) -->
+      <div id="birdseye-hud" class="hidden absolute top-3 right-3 z-20 bg-obsidian-900/92 border border-[#282d37] rounded-lg p-2 shadow-2xl backdrop-blur-md w-48">
+        <div class="flex items-center justify-between mb-1.5 text-[10px] font-mono">
+          <span class="text-amber-400 font-semibold tracking-wider uppercase">Bird's Eye Map</span>
+          <span id="hud-zoom-label" class="text-slate-200 font-semibold">100%</span>
+        </div>
+        <div id="minimap-container" class="relative w-full h-24 bg-obsidian-950 rounded border border-[#23262e] overflow-hidden cursor-crosshair">
+          <canvas id="minimap-canvas" class="w-full h-full block"></canvas>
+          <div id="minimap-reticle" class="absolute border-[1.5px] border-amber-400 bg-amber-400/10 pointer-events-none"></div>
+        </div>
+        <div class="flex items-center justify-between gap-1 mt-1.5">
+          <button id="fit-zoom-btn" class="flex-1 py-1 rounded bg-obsidian-750 hover:bg-obsidian-700 border border-[#262a32] text-[10px] font-mono text-slate-200 transition-colors cursor-pointer">Fit (0)</button>
+          <button id="actual-zoom-btn" class="flex-1 py-1 rounded bg-obsidian-750 hover:bg-obsidian-700 border border-[#262a32] text-[10px] font-mono text-slate-200 transition-colors cursor-pointer">1:1 (1)</button>
+          <button id="crisp-toggle-btn" class="px-2 py-1 rounded bg-obsidian-750 hover:bg-obsidian-700 border border-[#262a32] text-[10px] font-mono text-slate-400 transition-colors cursor-pointer" title="Nearest-Neighbor Pixel Crisp Mode">Crisp</button>
+        </div>
+      </div>
+
+      <!-- Transient Center On-Screen Display (OSD) Pill -->
+      <div id="osd-pill" class="pointer-events-none opacity-0 transition-opacity duration-200 absolute top-4 left-1/2 -translate-x-1/2 z-30 px-3 py-1 rounded-full bg-obsidian-900/90 border border-[#2e333e] font-mono text-xs text-amber-400 shadow-lg">
+        1.00x
+      </div>
+
+      <!-- EMPTY STATE DROPZONE -->
+      <div id="empty-dropzone" class="absolute inset-0 z-20 flex items-center justify-center p-4 bg-obsidian-950/90">
+        <div id="dropzone-box" class="max-w-lg w-full rounded-xl border-2 border-dashed border-[#2a2f3a] bg-obsidian-900/90 p-7 text-center transition-colors shadow-2xl">
+          <div class="w-12 h-12 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 flex items-center justify-center mx-auto mb-3.5">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3.375 19.5h17.25m-17.25 0a1.125 1.125 0 01-1.125-1.125M3.375 19.5h1.5C5.496 19.5 6 18.996 6 18.375m-3.75 0V5.625m0 12.75v-1.5c0-.621.504-1.125 1.125-1.125m18.375 2.625V5.625m0 12.75c0 .621-.504 1.125-1.125 1.125m1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125m0 3.75h-1.5A1.125 1.125 0 0118 18.375M20.625 4.5H3.375m17.25 0c.621 0 1.125.504 1.125 1.125M20.625 4.5h-1.5C18.504 4.5 18 5.004 18 5.625m3.75 0v1.5c0 .621-.504 1.125-1.125 1.125M3.375 4.5c-.621 0-1.125.504-1.125 1.125M3.375 4.5h1.5C5.496 4.5 6 5.004 6 5.625m-3.75 0v1.5c0 .621.504 1.125 1.125 1.125m0 0h1.5m-1.5 0c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125m1.5-3.75C5.496 8.25 6 7.746 6 7.125v-1.5M4.875 8.25C5.496 8.25 6 8.754 6 9.375v1.5m0-5.25v5.25m0-5.25C6 5.004 6.504 4.5 7.125 4.5h9.75c.621 0 1.125.504 1.125 1.125m1.125 2.625h1.5m-1.5 0A1.125 1.125 0 0118 7.125v-1.5m1.125 2.625c-.621 0-1.125.504-1.125 1.125v1.5m2.625-2.625c.621 0 1.125.504 1.125 1.125v1.5c0 .621-.504 1.125-1.125 1.125M18 5.625v5.25M7.125 12h9.75m-9.75 0A1.125 1.125 0 016 10.875M7.125 12C6.504 12 6 12.504 6 13.125m0-2.25C6 11.496 5.496 12 4.875 12M18 10.875c0 .621-.504 1.125-1.125 1.125M18 10.875c0 .621.504 1.125 1.125 1.125m-2.25 0c.621 0 1.125.504 1.125 1.125m-12 5.25v-5.25m0 5.25c0 .621.504 1.125 1.125 1.125h9.75c.621 0 1.125-.504 1.125-1.125m-12 0v-1.5c0-.621-.504-1.125-1.125-1.125M18 18.375v-5.25m0 5.25v-1.5c0-.621.504-1.125 1.125-1.125M18 13.125v1.5c0 .621.504 1.125 1.125 1.125M18 13.125c0-.621.504-1.125 1.125-1.125M6 13.125v1.5c0 .621-.504 1.125-1.125 1.125M6 13.125C6 12.504 5.496 12 4.875 12m-1.5 0h1.5m-1.5 0c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125M19.125 12h1.5m0 0c.621 0 1.125.504 1.125 1.125v1.5c0 .621-.504 1.125-1.125 1.125m-17.25 0h1.5m14.25 0h1.5" />
+            </svg>
+          </div>
+          <h2 class="text-base font-semibold text-slate-100 mb-1">Drop Media Files into Bird's Eye</h2>
+          <p class="text-xs text-slate-400 mb-5 leading-relaxed">
+            Supports <span class="text-slate-200 font-mono">MP4, WebM, MOV, MKV, MP3, WAV, OGG, PNG, JPG, WEBP</span>.<br />
+            Load multiple files at once to build a drag-and-drop back-to-back playlist queue, or resume saved sessions from the Vault.
+          </p>
+          <div class="flex flex-wrap items-center justify-center gap-2.5">
+            <button id="empty-open-btn" class="px-4 py-2 rounded bg-amber-500 hover:bg-amber-400 text-obsidian-950 text-xs font-semibold transition-colors cursor-pointer">
+              Select Media Files
+            </button>
+            <button id="load-demo-btn" class="px-4 py-2 rounded bg-obsidian-750 hover:bg-obsidian-700 border border-[#262a32] text-slate-200 text-xs font-medium transition-colors cursor-pointer">
+              Load Calibration Clip
+            </button>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- DOCKABLE MULTI-FILE PLAYLIST DRAWER -->
+    <aside id="playlist-drawer" class="hidden w-72 shrink-0 bg-obsidian-900 border-l border-[#23262e] flex flex-col select-none z-20">
+      <div class="px-3 py-2.5 border-b border-[#23262e] flex items-center justify-between gap-2 bg-obsidian-850">
+        <div class="flex items-center gap-1.5">
+          <span class="text-xs font-semibold text-slate-100 tracking-wide">Playlist Queue</span>
+          <span id="playlist-drawer-count" class="px-1.5 py-0.2 rounded bg-obsidian-950 border border-[#262a32] font-mono text-[10px] text-amber-400">0</span>
+        </div>
+        <div class="flex items-center gap-1">
+          <button id="playlist-add-btn" class="px-2 py-1 rounded bg-amber-500 hover:bg-amber-400 text-obsidian-950 text-[10px] font-semibold transition-colors cursor-pointer" title="Add more files to queue">
+            + Add
+          </button>
+          <button id="playlist-close-btn" class="p-1 rounded hover:bg-obsidian-750 text-slate-400 hover:text-slate-200 transition-colors cursor-pointer" title="Close Playlist">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Playlist Auto-Advance & Clear Bar -->
+      <div class="px-3 py-2 border-b border-[#23262e] bg-obsidian-900 flex items-center justify-between gap-2 text-[10px]">
+        <label class="flex items-center gap-1.5 text-slate-300 cursor-pointer">
+          <input type="checkbox" id="playlist-autoplay-toggle" checked class="accent-amber-500 rounded cursor-pointer" />
+          <span>Back-to-Back Auto-Advance</span>
+        </label>
+        <button id="playlist-clear-btn" class="text-slate-400 hover:text-red-400 font-mono transition-colors cursor-pointer">Clear</button>
+      </div>
+
+      <!-- Draggable Playlist Items List -->
+      <div id="playlist-list" class="flex-1 overflow-y-auto p-2 space-y-1.5">
+        <div class="text-center py-8 px-3 text-[11px] text-slate-500">
+          Drop multiple MP3, video, or image files onto the board to queue them here. Drag rows to reorder.
+        </div>
+      </div>
+
+      <!-- Prev / Next Track Controls -->
+      <div class="px-3 py-2 border-t border-[#23262e] bg-obsidian-850 flex items-center justify-between gap-2">
+        <button id="playlist-prev-btn" class="flex-1 py-1.5 rounded bg-obsidian-750 hover:bg-obsidian-700 border border-[#262a32] text-[11px] font-medium text-slate-200 transition-colors cursor-pointer">
+          ← Prev Track
+        </button>
+        <button id="playlist-next-btn" class="flex-1 py-1.5 rounded bg-obsidian-750 hover:bg-obsidian-700 border border-[#262a32] text-[11px] font-medium text-slate-200 transition-colors cursor-pointer">
+          Next Track →
+        </button>
+      </div>
+    </aside>
+
+    <!-- DOCKABLE SAVED SESSIONS VAULT DRAWER (INDEXEDDB) -->
+    <aside id="vault-drawer" class="hidden w-72 shrink-0 bg-obsidian-900 border-l border-[#23262e] flex flex-col select-none z-20">
+      <div class="px-3 py-2.5 border-b border-[#23262e] flex items-center justify-between gap-2 bg-obsidian-850">
+        <div class="flex items-center gap-1.5">
+          <span class="text-xs font-semibold text-slate-100 tracking-wide">Saved Sessions Vault</span>
+        </div>
+        <button id="vault-close-btn" class="p-1 rounded hover:bg-obsidian-750 text-slate-400 hover:text-slate-200 transition-colors cursor-pointer" title="Close Vault">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="px-3 py-2 border-b border-[#23262e] bg-obsidian-900 text-[10px] text-slate-400">
+        Files, timestamps, speed rates, color grades, and markers are saved automatically to your browser storage.
+      </div>
+      <div id="vault-list" class="flex-1 overflow-y-auto p-2 space-y-1.5">
+        <div class="text-center py-8 px-3 text-[11px] text-slate-500">No saved sessions yet.</div>
+      </div>
+    </aside>
+
+    <!-- RIGHT STUDIO INSPECTOR SIDEBAR -->
+    <aside id="inspector-panel" class="w-80 shrink-0 bg-obsidian-900 border-l border-[#23262e] flex flex-col overflow-hidden z-20">
+      <!-- Inspector Tab Switcher -->
+      <div class="grid grid-cols-4 border-b border-[#23262e] bg-obsidian-850 text-[11px] font-medium">
+        <button data-tab="speed" class="insp-tab py-2.5 text-center border-b-2 border-amber-500 text-amber-400 cursor-pointer">Speed</button>
+        <button data-tab="optics" class="insp-tab py-2.5 text-center border-b-2 border-transparent text-slate-400 hover:text-slate-200 cursor-pointer">Optics</button>
+        <button data-tab="scopes" class="insp-tab py-2.5 text-center border-b-2 border-transparent text-slate-400 hover:text-slate-200 cursor-pointer">Scopes</button>
+        <button data-tab="markers" class="insp-tab py-2.5 text-center border-b-2 border-transparent text-slate-400 hover:text-slate-200 cursor-pointer">Markers</button>
+      </div>
+
+      <!-- Tab Contents Container -->
+      <div class="flex-1 overflow-y-auto p-3 space-y-4">
+
+        <!-- TAB 1: EXTREME SPEED & TEMPORAL ENGINE -->
+        <div id="tab-speed" class="insp-pane space-y-4">
+          <div class="p-3 rounded-lg bg-obsidian-850 border border-[#23262e] space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-300">Playback Velocity</span>
+              <div class="flex items-center gap-1">
+                <input id="speed-numeric-input" type="number" step="0.01" min="0.01" max="32" value="1.00" class="w-16 px-1.5 py-0.5 rounded bg-obsidian-950 border border-[#2a2f3a] font-mono text-xs text-amber-400 text-right focus:outline-none focus:border-amber-500" />
+                <span class="font-mono text-xs text-slate-400">x</span>
+              </div>
+            </div>
+
+            <!-- Logarithmic Speed Slider (0.01x to 32.00x) -->
+            <input id="speed-slider" type="range" min="0" max="1000" value="565" class="w-full studio-slider" />
+
+            <div class="flex justify-between text-[10px] font-mono text-slate-500">
+              <span>0.01x</span>
+              <span>0.25x</span>
+              <span>1.00x</span>
+              <span>8.00x</span>
+              <span>32.0x</span>
+            </div>
+
+            <!-- Extreme Speed Quick Presets -->
+            <div class="grid grid-cols-4 gap-1.5 pt-1">
+              <button data-speed="0.01" class="speed-preset py-1 rounded bg-obsidian-750 hover:bg-obsidian-700 border border-[#262a32] font-mono text-[11px] text-slate-300 cursor-pointer">0.01x</button>
+              <button data-speed="0.05" class="speed-preset py-1 rounded bg-obsidian-750 hover:bg-obsidian-700 border border-[#262a32] font-mono text-[11px] text-slate-300 cursor-pointer">0.05x</button>
+              <button data-speed="0.1" class="speed-preset py-1 rounded bg-obsidian-750 hover:bg-obsidian-700 border border-[#262a32] font-mono text-[11px] text-slate-300 cursor-pointer">0.10x</button>
+              <button data-speed="0.25" class="speed-preset py-1 rounded bg-obsidian-750 hover:bg-obsidian-700 border border-[#262a32] font-mono text-[11px] text-slate-300 cursor-pointer">0.25x</button>
+              <button data-speed="0.5" class="speed-preset py-1 rounded bg-obsidian-750 hover:bg-obsidian-700 border border-[#262a32] font-mono text-[11px] text-slate-300 cursor-pointer">0.50x</button>
+              <button data-speed="1" class="speed-preset py-1 rounded bg-amber-500/20 border border-amber-500/50 font-mono text-[11px] text-amber-300 font-semibold cursor-pointer">1.00x</button>
+              <button data-speed="2" class="speed-preset py-1 rounded bg-obsidian-750 hover:bg-obsidian-700 border border-[#262a32] font-mono text-[11px] text-slate-300 cursor-pointer">2.00x</button>
+              <button data-speed="4" class="speed-preset py-1 rounded bg-obsidian-750 hover:bg-obsidian-700 border border-[#262a32] font-mono text-[11px] text-slate-300 cursor-pointer">4.00x</button>
+              <button data-speed="8" class="speed-preset py-1 rounded bg-obsidian-750 hover:bg-obsidian-700 border border-[#262a32] font-mono text-[11px] text-slate-300 cursor-pointer">8.00x</button>
+              <button data-speed="16" class="speed-preset py-1 rounded bg-obsidian-750 hover:bg-obsidian-700 border border-[#262a32] font-mono text-[11px] text-slate-300 cursor-pointer">16.0x</button>
+              <button data-speed="24" class="speed-preset py-1 rounded bg-obsidian-750 hover:bg-obsidian-700 border border-[#262a32] font-mono text-[11px] text-slate-300 cursor-pointer">24.0x</button>
+              <button data-speed="32" class="speed-preset py-1 rounded bg-obsidian-750 hover:bg-obsidian-700 border border-[#262a32] font-mono text-[11px] text-slate-300 cursor-pointer">32.0x</button>
+            </div>
+
+            <div class="flex items-center justify-between pt-2 border-t border-[#23262e] text-xs">
+              <label class="flex items-center gap-2 text-slate-300 cursor-pointer">
+                <input id="pitch-lock-toggle" type="checkbox" checked class="accent-amber-500 cursor-pointer" />
+                <span>Preserve Audio Pitch</span>
+              </label>
+              <span id="engine-mode-badge" class="px-1.5 py-0.5 rounded bg-obsidian-950 border border-[#262a32] font-mono text-[10px] text-emerald-400">NATIVE</span>
+            </div>
+          </div>
+
+          <!-- Frame Stepping & Timecode Base -->
+          <div class="p-3 rounded-lg bg-obsidian-850 border border-[#23262e] space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-300">Frame Stepping</span>
+              <select id="fps-select" class="px-2 py-0.5 rounded bg-obsidian-950 border border-[#2a2f3a] font-mono text-[11px] text-slate-200 focus:outline-none">
+                <option value="23.976">23.976 fps</option>
+                <option value="24">24.00 fps</option>
+                <option value="25">25.00 fps</option>
+                <option value="29.97">29.97 fps</option>
+                <option value="30" selected>30.00 fps</option>
+                <option value="50">50.00 fps</option>
+                <option value="60">60.00 fps</option>
+              </select>
+            </div>
+            <div class="grid grid-cols-4 gap-1.5">
+              <button id="step-back-10" class="py-1.5 rounded bg-obsidian-750 hover:bg-obsidian-700 border border-[#262a32] font-mono text-[11px] text-slate-200 cursor-pointer">-10F</button>
+              <button id="step-back-1" class="py-1.5 rounded bg-obsidian-750 hover:bg-obsidian-700 border border-[#262a32] font-mono text-[11px] text-amber-400 font-semibold cursor-pointer">-1F (,)</button>
+              <button id="step-fwd-1" class="py-1.5 rounded bg-obsidian-750 hover:bg-obsidian-700 border border-[#262a32] font-mono text-[11px] text-amber-400 font-semibold cursor-pointer">+1F (.)</button>
+              <button id="step-fwd-10" class="py-1.5 rounded bg-obsidian-750 hover:bg-obsidian-700 border border-[#262a32] font-mono text-[11px] text-slate-200 cursor-pointer">+10F</button>
+            </div>
+          </div>
+
+          <!-- A-B Precision Loop Region -->
+          <div class="p-3 rounded-lg bg-obsidian-850 border border-[#23262e] space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-300">A-B Loop Region</span>
+              <label class="flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer">
+                <input id="ab-loop-enabled" type="checkbox" class="accent-amber-500 cursor-pointer" />
+                <span>Active</span>
+              </label>
+            </div>
+            <div class="grid grid-cols-3 gap-1.5">
+              <button id="set-loop-a" class="py-1.5 rounded bg-obsidian-750 hover:bg-obsidian-700 border border-[#262a32] font-mono text-[11px] text-slate-200 cursor-pointer">Set In [I]</button>
+              <button id="set-loop-b" class="py-1.5 rounded bg-obsidian-750 hover:bg-obsidian-700 border border-[#262a32] font-mono text-[11px] text-slate-200 cursor-pointer">Set Out [O]</button>
+              <button id="clear-loop-ab" class="py-1.5 rounded bg-obsidian-750 hover:bg-obsidian-700 border border-[#262a32] font-mono text-[11px] text-slate-400 cursor-pointer">Clear</button>
+            </div>
+            <div class="flex justify-between font-mono text-[10px] text-slate-400">
+              <span>IN: <span id="loop-a-label" class="text-amber-400">--:--</span></span>
+              <span>OUT: <span id="loop-b-label" class="text-amber-400">--:--</span></span>
+            </div>
+          </div>
+
+          <!-- Web Audio 300% Gain Boost & Stereo VU Meter -->
+          <div class="p-3 rounded-lg bg-obsidian-850 border border-[#23262e] space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-300">Pre-Amp Audio Gain</span>
+              <span id="gain-value-label" class="font-mono text-xs text-amber-400">100%</span>
+            </div>
+            <input id="audio-gain-slider" type="range" min="0" max="300" value="100" class="w-full studio-slider" />
+            <!-- Stereo VU Level Bars -->
+            <div class="space-y-1 pt-1">
+              <div class="flex items-center gap-2 text-[9px] font-mono text-slate-400">
+                <span class="w-3">L</span>
+                <div class="flex-1 h-1.5 bg-obsidian-950 rounded overflow-hidden">
+                  <div id="vu-bar-l" class="h-full w-0 bg-gradient-to-r from-emerald-500 via-amber-400 to-red-500 transition-all duration-75"></div>
+                </div>
+              </div>
+              <div class="flex items-center gap-2 text-[9px] font-mono text-slate-400">
+                <span class="w-3">R</span>
+                <div class="flex-1 h-1.5 bg-obsidian-950 rounded overflow-hidden">
+                  <div id="vu-bar-r" class="h-full w-0 bg-gradient-to-r from-emerald-500 via-amber-400 to-red-500 transition-all duration-75"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: OPTICS, COLOR GRADING & TRANSFORMS -->
+        <div id="tab-optics" class="insp-pane hidden space-y-4">
+          <div class="p-3 rounded-lg bg-obsidian-850 border border-[#23262e] space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-300">Color &amp; Exposure</span>
+              <button id="reset-color-btn" class="text-[10px] font-mono text-amber-400 hover:underline cursor-pointer">Reset</button>
+            </div>
+
+            <div class="space-y-2.5 text-xs">
+              <div>
+                <div class="flex justify-between text-[11px] mb-1">
+                  <span class="text-slate-400">Brightness / Exposure</span>
+                  <span id="val-brightness" class="font-mono text-slate-200">100%</span>
+                </div>
+                <input id="slider-brightness" type="range" min="20" max="250" value="100" class="w-full studio-slider" />
+              </div>
+
+              <div>
+                <div class="flex justify-between text-[11px] mb-1">
+                  <span class="text-slate-400">Contrast</span>
+                  <span id="val-contrast" class="font-mono text-slate-200">100%</span>
+                </div>
+                <input id="slider-contrast" type="range" min="20" max="250" value="100" class="w-full studio-slider" />
+              </div>
+
+              <div>
+                <div class="flex justify-between text-[11px] mb-1">
+                  <span class="text-slate-400">Saturation</span>
+                  <span id="val-saturation" class="font-mono text-slate-200">100%</span>
+                </div>
+                <input id="slider-saturation" type="range" min="0" max="250" value="100" class="w-full studio-slider" />
+              </div>
+
+              <div>
+                <div class="flex justify-between text-[11px] mb-1">
+                  <span class="text-slate-400">Hue Rotation</span>
+                  <span id="val-hue" class="font-mono text-slate-200">0°</span>
+                </div>
+                <input id="slider-hue" type="range" min="-180" max="180" value="0" class="w-full studio-slider" />
+              </div>
+
+              <div>
+                <div class="flex justify-between text-[11px] mb-1">
+                  <span class="text-slate-400">Detail Sharpness</span>
+                  <span id="val-sharpness" class="font-mono text-slate-200">0%</span>
+                </div>
+                <input id="slider-sharpness" type="range" min="0" max="100" value="0" class="w-full studio-slider" />
+              </div>
+            </div>
+
+            <!-- Quick Technical Look Presets -->
+            <div class="grid grid-cols-3 gap-1.5 pt-2 border-t border-[#23262e]">
+              <button data-look="neutral" class="look-preset py-1 rounded bg-obsidian-750 hover:bg-obsidian-700 border border-[#262a32] text-[10px] text-slate-200 cursor-pointer">Rec.709</button>
+              <button data-look="shadow-boost" class="look-preset py-1 rounded bg-obsidian-750 hover:bg-obsidian-700 border border-[#262a32] text-[10px] text-slate-200 cursor-pointer">Shadow Lift</button>
+              <button data-look="mono-luma" class="look-preset py-1 rounded bg-obsidian-750 hover:bg-obsidian-700 border border-[#262a32] text-[10px] text-slate-200 cursor-pointer">Mono Luma</button>
+            </div>
+          </div>
+
+          <!-- Geometry & Composition Guides -->
+          <div class="p-3 rounded-lg bg-obsidian-850 border border-[#23262e] space-y-2.5">
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-300 block">Geometry &amp; Guides</span>
+            <div class="grid grid-cols-3 gap-1.5">
+              <button id="rotate-90-btn" class="py-1.5 rounded bg-obsidian-750 hover:bg-obsidian-700 border border-[#262a32] text-[11px] text-slate-200 cursor-pointer">Rotate 90°</button>
+              <button id="flip-h-btn" class="py-1.5 rounded bg-obsidian-750 hover:bg-obsidian-700 border border-[#262a32] text-[11px] text-slate-200 cursor-pointer">Flip H</button>
+              <button id="flip-v-btn" class="py-1.5 rounded bg-obsidian-750 hover:bg-obsidian-700 border border-[#262a32] text-[11px] text-slate-200 cursor-pointer">Flip V</button>
+            </div>
+
+            <div class="flex items-center justify-between pt-2 border-t border-[#23262e]">
+              <span class="text-xs text-slate-300">Rule of Thirds Grid</span>
+              <input id="grid-toggle" type="checkbox" class="accent-amber-500 cursor-pointer" />
+            </div>
+
+            <div class="flex items-center justify-between">
+              <span class="text-xs text-slate-300">Aspect Crop Matte</span>
+              <select id="matte-select" class="px-2 py-1 rounded bg-obsidian-950 border border-[#2a2f3a] font-mono text-[11px] text-slate-200">
+                <option value="none">Off</option>
+                <option value="2.39">2.39:1 Scope</option>
+                <option value="1.85">1.85:1 Flat</option>
+                <option value="1.777">16:9 HD</option>
+                <option value="1.333">4:3 Classic</option>
+                <option value="0.5625">9:16 Vertical</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: LIVE BROADCAST COLOR SCOPES -->
+        <div id="tab-scopes" class="insp-pane hidden space-y-4">
+          <div class="p-3 rounded-lg bg-obsidian-850 border border-[#23262e] space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-300">RGB Parade Histogram</span>
+              <span class="font-mono text-[10px] text-slate-400">0–255 IRE</span>
+            </div>
+            <canvas id="histogram-canvas" width="260" height="110" class="w-full h-28 bg-obsidian-950 rounded border border-[#23262e] block"></canvas>
+          </div>
+
+          <div class="p-3 rounded-lg bg-obsidian-850 border border-[#23262e] space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-300">Luma Waveform Monitor</span>
+              <span class="font-mono text-[10px] text-amber-400">REC.709</span>
+            </div>
+            <canvas id="waveform-canvas" width="260" height="120" class="w-full h-32 bg-obsidian-950 rounded border border-[#23262e] block"></canvas>
+          </div>
+        </div>
+
+        <!-- TAB 4: TIMESTAMPED MARKERS & NOTES -->
+        <div id="tab-markers" class="insp-pane hidden space-y-3">
+          <div class="p-3 rounded-lg bg-obsidian-850 border border-[#23262e] space-y-2">
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-300 block">Add Frame Marker [M]</span>
+            <div class="flex gap-1.5">
+              <input id="marker-note-input" type="text" placeholder="Cue note (e.g. Keyframe hit)..." class="flex-1 px-2.5 py-1.5 rounded bg-obsidian-950 border border-[#2a2f3a] text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-amber-500" />
+              <button id="add-marker-btn" class="px-3 py-1.5 rounded bg-amber-500 hover:bg-amber-400 text-obsidian-950 font-semibold text-xs cursor-pointer">Add</button>
+            </div>
+          </div>
+          <div id="markers-list" class="space-y-1.5">
+            <div class="text-center py-6 text-[11px] text-slate-500">No markers dropped yet. Press M during playback.</div>
+          </div>
+        </div>
+
+      </div>
+    </aside>
+
+  </div>
+
+  <!-- BOTTOM PRECISION TRANSPORT & SCRUBBER DECK -->
+  <footer class="h-20 shrink-0 bg-obsidian-900 border-t border-[#23262e] px-3.5 py-2 flex flex-col justify-between z-30">
+    <!-- Timeline Scrubber Track with Marker Ticks & A-B Loop Highlight -->
+    <div id="timeline-track" class="relative w-full h-5 flex items-center cursor-pointer group">
+      <div class="w-full h-1.5 bg-obsidian-750 rounded-full overflow-hidden relative">
+        <div id="timeline-buffered" class="absolute inset-y-0 left-0 bg-slate-600/40 w-0"></div>
+        <div id="timeline-ab-highlight" class="hidden absolute inset-y-0 bg-amber-500/25 border-x border-amber-400"></div>
+        <div id="timeline-progress" class="absolute inset-y-0 left-0 bg-amber-500 w-0"></div>
+      </div>
+      <!-- Marker Pins Container -->
+      <div id="timeline-markers-layer" class="absolute inset-x-0 top-0 h-full pointer-events-none"></div>
+      <!-- Scrubber Playhead Thumb -->
+      <div id="timeline-thumb" class="w-3.5 h-3.5 rounded-full bg-amber-400 border-2 border-obsidian-950 shadow absolute -ml-1.5 pointer-events-none transition-transform group-hover:scale-125" style="left: 0%;"></div>
+    </div>
+
+    <!-- Transport Controls Row -->
+    <div class="flex items-center justify-between gap-2">
+      <!-- Left: Play/Pause, Frame Step, Mute/Volume -->
+      <div class="flex items-center gap-1.5">
+        <button id="play-pause-btn" class="w-8 h-8 rounded-lg bg-amber-500 hover:bg-amber-400 text-obsidian-950 flex items-center justify-center transition-colors cursor-pointer" title="Play / Pause (Space)">
+          <svg id="icon-play" class="w-4 h-4 ml-0.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+          <svg id="icon-pause" class="w-4 h-4 hidden" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+        </button>
+
+        <button id="transport-step-back" class="p-1.5 rounded bg-obsidian-750 hover:bg-obsidian-700 border border-[#262a32] text-slate-200 cursor-pointer" title="Previous Frame (,)">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5"/></svg>
+        </button>
+        <button id="transport-step-fwd" class="p-1.5 rounded bg-obsidian-750 hover:bg-obsidian-700 border border-[#262a32] text-slate-200 cursor-pointer" title="Next Frame (.)">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5"/></svg>
+        </button>
+
+        <button id="loop-toggle-btn" class="p-1.5 rounded bg-obsidian-750 hover:bg-obsidian-700 border border-[#262a32] text-amber-400 cursor-pointer" title="Toggle Track Loop (L)">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 12c0-1.232-.046-2.453-.138-3.662a4.006 4.006 0 00-3.7-3.7 48.678 48.678 0 00-7.324 0 4.006 4.006 0 00-3.7 3.7c-.017.22-.032.441-.046.662M19.5 12l3-3m-3 3l-3-3m-12 3c0 1.232.046 2.453.138 3.662a4.006 4.006 0 003.7 3.7 48.656 48.656 0 007.324 0 4.006 4.006 0 003.7-3.7c.017-.22.032-.441.046-.662M4.5 12l3 3m-3-3l-3 3"/></svg>
+        </button>
+
+        <button id="transport-terminate-btn" class="hidden flex items-center gap-1 px-2 py-1.5 rounded bg-red-500/15 hover:bg-red-500/25 border border-red-500/40 text-[11px] font-semibold text-red-400 hover:text-red-300 transition-colors cursor-pointer" title="Terminate active media & remove from Bird's Eye and Playlist">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          <span class="hidden md:inline">Terminate</span>
+        </button>
+
+        <div class="hidden sm:flex items-center gap-1.5 ml-1">
+          <button id="mute-btn" class="p-1.5 rounded hover:bg-obsidian-750 text-slate-300 cursor-pointer" title="Mute / Unmute">
+            <svg id="icon-vol-on" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19.114 5.636a9 9 0 010 12.728M16.463 8.288a5.25 5.25 0 010 7.424M6.75 8.25l4.72-4.72a.75.75 0 011.28.53v15.88a.75.75 0 01-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.507-1.938-1.354A9.01 9.01 0 012.25 12c0-.83.112-1.633.322-2.396C2.806 8.756 3.63 8.25 4.51 8.25H6.75z"/></svg>
+            <svg id="icon-vol-off" class="w-4 h-4 hidden text-red-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17.25 9.75L19.5 12m0 0l2.25 2.25M19.5 12l2.25-2.25M19.5 12l-2.25 2.25m-10.5-6l4.72-4.72a.75.75 0 011.28.53v15.88a.75.75 0 01-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.507-1.938-1.354A9.01 9.01 0 012.25 12c0-.83.112-1.633.322-2.396C2.806 8.756 3.63 8.25 4.51 8.25H6.75z"/></svg>
+          </button>
+          <input id="volume-slider" type="range" min="0" max="1" step="0.01" value="1" class="w-16 studio-slider" />
+        </div>
+      </div>
+
+      <!-- Center: Clickable Multi-Format Timecode Display -->
+      <button id="timecode-display-btn" class="px-3 py-1 rounded bg-obsidian-950 border border-[#262a32] hover:border-amber-500/50 font-mono text-xs text-slate-100 tracking-wider cursor-pointer" title="Click to switch SMPTE / Milliseconds / Frame Count">
+        <span id="tc-current" class="text-amber-400 font-semibold">00:00:00:00</span>
+        <span class="text-slate-500 mx-1">/</span>
+        <span id="tc-total" class="text-slate-400">00:00:00:00</span>
+      </button>
+
+      <!-- Right: Quick Speed Badge & Zoom Readout -->
+      <div class="flex items-center gap-2 font-mono text-[11px]">
+        <button id="quick-speed-cycle" class="px-2.5 py-1 rounded bg-obsidian-750 hover:bg-obsidian-700 border border-[#262a32] text-amber-400 font-semibold cursor-pointer" title="Click to cycle playback speeds">
+          1.00x
+        </button>
+        <span id="footer-zoom-readout" class="hidden md:inline-block px-2 py-1 rounded bg-obsidian-950 border border-[#262a32] text-slate-300">
+          100%
+        </span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- NON-BLOCKING TOAST NOTIFICATION -->
+  <div id="toast-box" class="pointer-events-none fixed bottom-24 left-1/2 -translate-x-1/2 z-50 opacity-0 transition-opacity duration-200 px-3.5 py-1.5 rounded-lg bg-obsidian-800 border border-amber-500/40 text-xs text-slate-100 shadow-2xl">
+    Ready
+  </div>
+
+  <!-- SVG SHARPEN CONVOLUTION FILTER -->
+  <svg class="hidden" width="0" height="0">
+    <defs>
+      <filter id="sharpness-filter">
+        <feConvolveMatrix id="sharpen-matrix" order="3" preserveAlpha="true" kernelMatrix="0 0 0 0 1 0 0 0 0" />
+      </filter>
+    </defs>
+  </svg>
+
+  <script>
+    // =========================================================================
+    // 1. GLOBAL STATE & DOM REFERENCES
+    // =========================================================================
+    const video = document.getElementById('source-video');
+    const imgEl = document.getElementById('source-image');
+    const stageCanvas = document.getElementById('stage-canvas');
+    const stageCtx = stageCanvas.getContext('2d');
+    const minimapCanvas = document.getElementById('minimap-canvas');
+    const minimapCtx = minimapCanvas.getContext('2d');
+    const histCanvas = document.getElementById('histogram-canvas');
+    const histCtx = histCanvas.getContext('2d');
+    const waveCanvas = document.getElementById('waveform-canvas');
+    const waveCtx = waveCanvas.getContext('2d');
+
+    // Reusable offscreen canvases to prevent per-frame GC churn & lag
+    const scopeSampleCanvas = document.createElement('canvas');
+    scopeSampleCanvas.width = 160;
+    scopeSampleCanvas.height = 90;
+    const scopeSampleCtx = scopeSampleCanvas.getContext('2d', { willReadFrequently: true });
+
+    const audioBgCanvas = document.createElement('canvas');
+    audioBgCanvas.width = 1280;
+    audioBgCanvas.height = 720;
+    const audioBgCtx = audioBgCanvas.getContext('2d');
+    let cachedAudioBgTitle = '';
+
+    const viewport = document.getElementById('viewport-stage');
+    const transformLayer = document.getElementById('transform-layer');
+    const minimapContainer = document.getElementById('minimap-container');
+    const minimapReticle = document.getElementById('minimap-reticle');
+    const emptyDropzone = document.getElementById('empty-dropzone');
+    const dropzoneBox = document.getElementById('dropzone-box');
+    const birdseyeHud = document.getElementById('birdseye-hud');
+
+    const DB_NAME = 'BirdsEyeStudioVault_v1';
+    const DB_STORE = 'sessions';
+    let db = null;
+
+    const state = {
+      sessionId: null,
+      name: '',
+      type: 'none', // 'video' | 'audio' | 'image' | 'none'
+      width: 1280,
+      height: 720,
+      fps: 30,
+      playbackRate: 1.0,
+      pitchPreserve: true,
+      zoom: 1.0,
+      panX: 0,
+      panY: 0,
+      crispPixels: false,
+      brightness: 100,
+      contrast: 100,
+      saturation: 100,
+      hue: 0,
+      sharpness: 0,
+      rotation: 0,
+      flipH: false,
+      flipV: false,
+      loopTrack: true,
+      abEnabled: false,
+      loopA: null,
+      loopB: null,
+      timecodeMode: 0, // 0: SMPTE, 1: Seconds.ms, 2: Frames
+      markers: [],
+      isPanning: false,
+      panStartX: 0,
+      panStartY: 0,
+      objectUrl: null,
+      activeTab: 'speed'
+    };
+
+    // Web Audio API Nodes
+    let audioCtx = null;
+    let gainNode = null;
+    let analyserNode = null;
+    let analyserL = null;
+    let analyserR = null;
+    let freqDataArray = null;
+    let timeDataArray = null;
+    let vuBufL = null;
+    let vuBufR = null;
+    let audioInitialized = false;
+
+    // Multi-file Playlist State
+    let playlist = []; // Array of { id, name, file, type, duration, sessionId }
+    let currentPlaylistIndex = -1;
+    let draggedPlaylistIndex = null;
+
+    // High-Speed / Ultra-Slow Precision Stepping Engine
+    let lastRafTime = performance.now();
+    let customSteppingActive = false;
+    let osdTimeout = null;
+    let toastTimeout = null;
+    let saveDebounceTimer = null;
+    let lastScopeUpdate = 0;
+
+    // =========================================================================
+    // 2. NON-BLOCKING UI NOTIFICATIONS & OSD
+    // =========================================================================
+    function showToast(msg) {
+      const box = document.getElementById('toast-box');
+      box.textContent = msg;
+      box.classList.remove('opacity-0');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => box.classList.add('opacity-0'), 2400);
+    }
+
+    function showOSD(text) {
+      const pill = document.getElementById('osd-pill');
+      pill.textContent = text;
+      pill.classList.remove('opacity-0');
+      clearTimeout(osdTimeout);
+      osdTimeout = setTimeout(() => pill.classList.add('opacity-0'), 1100);
+    }
+
+    function updateTerminateVisibility() {
+      const hasMedia = state.type !== 'none';
+      document.getElementById('terminate-btn').classList.toggle('hidden', !hasMedia);
+      document.getElementById('transport-terminate-btn').classList.toggle('hidden', !hasMedia);
+      document.getElementById('media-meta-bar').classList.toggle('hidden', !hasMedia);
+    }
+
+    // =========================================================================
+    // 3. INDEXEDDB PERSISTENT VAULT STORAGE
+    // =========================================================================
+    function initIndexedDB() {
+      return new Promise((resolve) => {
+        try {
+          const req = indexedDB.open(DB_NAME, 1);
+          req.onupgradeneeded = (e) => {
+            const database = e.target.result;
+            if (!database.objectStoreNames.contains(DB_STORE)) {
+              database.createObjectStore(DB_STORE, { keyPath: 'id' });
+            }
+          };
+          req.onsuccess = (e) => {
+            db = e.target.result;
+            refreshVaultUI();
+            resolve(db);
+          };
+          req.onerror = () => resolve(null);
+        } catch (err) {
+          resolve(null);
+        }
+      });
+    }
+
+    function generateSessionId(file) {
+      return `${file.name}_${file.size}_${file.lastModified || 0}`;
+    }
+
+    async function saveSessionToDB(fileBlob = null) {
+      if (!db || !state.sessionId || state.type === 'none') return;
+      try {
+        const tx = db.transaction(DB_STORE, 'readwrite');
+        const store = tx.objectStore(DB_STORE);
+        const existingReq = store.get(state.sessionId);
+
+        existingReq.onsuccess = () => {
+          const prev = existingReq.result || {};
+          const currentTime = (state.type === 'video' || state.type === 'audio') ? (video.currentTime || 0) : 0;
+          const duration = (state.type === 'video' || state.type === 'audio') ? (video.duration || 0) : 0;
+
+          const record = {
+            id: state.sessionId,
+            name: state.name,
+            type: state.type,
+            blob: fileBlob || prev.blob || null,
+            updatedAt: Date.now(),
+            currentTime,
+            duration,
+            width: state.width,
+            height: state.height,
+            fps: state.fps,
+            playbackRate: state.playbackRate,
+            pitchPreserve: state.pitchPreserve,
+            zoom: state.zoom,
+            panX: state.panX,
+            panY: state.panY,
+            crispPixels: state.crispPixels,
+            brightness: state.brightness,
+            contrast: state.contrast,
+            saturation: state.saturation,
+            hue: state.hue,
+            sharpness: state.sharpness,
+            rotation: state.rotation,
+            flipH: state.flipH,
+            flipV: state.flipV,
+            abEnabled: state.abEnabled,
+            loopA: state.loopA,
+            loopB: state.loopB,
+            markers: state.markers || []
+          };
+          store.put(record);
+        };
+        tx.oncomplete = () => refreshVaultUI();
+      } catch (err) {
+        // Ignore storage quota errors gracefully
+      }
+    }
+
+    function scheduleSave() {
+      clearTimeout(saveDebounceTimer);
+      saveDebounceTimer = setTimeout(() => saveSessionToDB(null), 900);
+    }
+
+    function getSessionFromDB(id) {
+      return new Promise((resolve) => {
+        if (!db) return resolve(null);
+        try {
+          const tx = db.transaction(DB_STORE, 'readonly');
+          const req = tx.objectStore(DB_STORE).get(id);
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = () => resolve(null);
+        } catch (e) {
+          resolve(null);
+        }
+      });
+    }
+
+    function deleteSessionFromDB(id) {
+      if (!db) return;
+      const tx = db.transaction(DB_STORE, 'readwrite');
+      tx.objectStore(DB_STORE).delete(id);
+      tx.oncomplete = () => {
+        refreshVaultUI();
+        showToast('Removed session from Vault');
+      };
+    }
+
+    function refreshVaultUI() {
+      if (!db) return;
+      const tx = db.transaction(DB_STORE, 'readonly');
+      const req = tx.objectStore(DB_STORE).getAll();
+      req.onsuccess = () => {
+        const items = (req.result || []).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+        document.getElementById('vault-count-badge').textContent = items.length;
+        const listEl = document.getElementById('vault-list');
+
+        if (items.length === 0) {
+          listEl.innerHTML = `<div class="text-center py-8 px-3 text-[11px] text-slate-500">No saved sessions yet.</div>`;
+          return;
+        }
+
+        listEl.innerHTML = '';
+        items.forEach((item) => {
+          const row = document.createElement('div');
+          row.className = 'p-2.5 rounded-lg bg-obsidian-850 hover:bg-obsidian-800 border border-[#23262e] flex items-center justify-between gap-2 transition-colors';
+
+          const info = document.createElement('div');
+          info.className = 'min-w-0 flex-1 cursor-pointer';
+          const timeStr = formatSecondsSimple(item.currentTime || 0);
+          const durStr = formatSecondsSimple(item.duration || 0);
+          info.innerHTML = `
+            <div class="text-xs font-medium text-slate-200 truncate">${escapeHtml(item.name)}</div>
+            <div class="text-[10px] font-mono text-slate-400 mt-0.5">
+              <span class="uppercase text-amber-400">${item.type}</span> · ${timeStr} / ${durStr} · ${(item.playbackRate || 1).toFixed(2)}x
+            </div>
+          `;
+          info.addEventListener('click', () => restoreSessionFromVault(item.id));
+
+          const delBtn = document.createElement('button');
+          delBtn.className = 'p-1 rounded hover:bg-red-500/20 text-slate-400 hover:text-red-400 cursor-pointer shrink-0';
+          delBtn.title = 'Delete Saved Session';
+          delBtn.innerHTML = `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>`;
+          delBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            deleteSessionFromDB(item.id);
+          });
+
+          row.appendChild(info);
+          row.appendChild(delBtn);
+          listEl.appendChild(row);
+        });
+      };
+    }
+
+    async function restoreSessionFromVault(id) {
+      const record = await getSessionFromDB(id);
+      if (!record || !record.blob) {
+        showToast('Session media blob unavailable');
+        return;
+      }
+      const file = new File([record.blob], record.name, { type: record.blob.type || 'video/mp4' });
+      await loadMediaFile(file, record);
+      document.getElementById('vault-drawer').classList.add('hidden');
+    }
+
+    // =========================================================================
+    // 4. MEDIA INGESTION, MULTI-FILE PLAYLIST & TERMINATE SYSTEM
+    // =========================================================================
+    function detectMediaCategory(file) {
+      const mime = (file.type || '').toLowerCase();
+      const ext = (file.name.split('.').pop() || '').toLowerCase();
+      if (mime.startsWith('audio/') || ['mp3', 'wav', 'ogg', 'flac', 'm4a', 'aac', 'opus'].includes(ext)) {
+        return 'audio';
+      }
+      if (mime.startsWith('image/') || ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'svg'].includes(ext)) {
+        return 'image';
+      }
+      return 'video';
+    }
+
+    async function handleIncomingFiles(fileList) {
+      const files = Array.from(fileList || []);
+      if (files.length === 0) return;
+
+      const startIndex = playlist.length;
+      files.forEach((file) => {
+        const category = detectMediaCategory(file);
+        playlist.push({
+          id: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+          name: file.name,
+          file,
+          type: category,
+          sessionId: generateSessionId(file)
+        });
+      });
+
+      renderPlaylistUI();
+
+      // Open Playlist drawer automatically if multiple files are loaded
+      if (files.length > 1 || playlist.length > 1) {
+        document.getElementById('playlist-drawer').classList.remove('hidden');
+      }
+
+      // If nothing is currently playing or user dropped a new batch, play the first newly added track
+      if (state.type === 'none' || files.length >= 1) {
+        await playPlaylistIndex(startIndex);
+      }
+    }
+
+    async function playPlaylistIndex(index) {
+      if (index < 0 || index >= playlist.length) return;
+      currentPlaylistIndex = index;
+      const item = playlist[index];
+      renderPlaylistUI();
+      const saved = await getSessionFromDB(item.sessionId);
+      await loadMediaFile(item.file, saved);
+    }
+
+    function playNextInPlaylist() {
+      if (playlist.length === 0) return;
+      const nextIdx = currentPlaylistIndex + 1;
+      if (nextIdx < playlist.length) {
+        playPlaylistIndex(nextIdx);
+      } else {
+        showToast('End of playlist reached');
+      }
+    }
+
+    function playPrevInPlaylist() {
+      if (playlist.length === 0) return;
+      const prevIdx = currentPlaylistIndex - 1;
+      if (prevIdx >= 0) {
+        playPlaylistIndex(prevIdx);
+      } else {
+        playPlaylistIndex(0);
+      }
+    }
+
+    // Terminate active media: stops playback, removes from Bird's Eye stage & removes from Playlist
+    function terminateActiveMedia() {
+      if (state.type === 'none') return;
+
+      const terminatedName = state.name;
+      video.pause();
+      video.removeAttribute('src');
+      video.load();
+      imgEl.removeAttribute('src');
+
+      if (state.objectUrl) {
+        URL.revokeObjectURL(state.objectUrl);
+        state.objectUrl = null;
+      }
+
+      // Remove active item from playlist if present
+      let nextToPlay = -1;
+      if (currentPlaylistIndex >= 0 && currentPlaylistIndex < playlist.length) {
+        playlist.splice(currentPlaylistIndex, 1);
+        if (playlist.length > 0) {
+          nextToPlay = Math.min(currentPlaylistIndex, playlist.length - 1);
+        } else {
+          currentPlaylistIndex = -1;
+        }
+      }
+
+      // Reset active stage state
+      state.sessionId = null;
+      state.name = '';
+      state.type = 'none';
+      state.markers = [];
+      state.loopA = null;
+      state.loopB = null;
+      state.abEnabled = false;
+      document.getElementById('ab-loop-enabled').checked = false;
+
+      stageCtx.clearRect(0, 0, stageCanvas.width, stageCanvas.height);
+      minimapCtx.clearRect(0, 0, minimapCanvas.width, minimapCanvas.height);
+
+      updatePlayPauseIcons();
+      updateTerminateVisibility();
+      renderMarkersUI();
+      renderPlaylistUI();
+
+      if (nextToPlay >= 0) {
+        showToast(`Terminated "${terminatedName}" → Advancing`);
+        playPlaylistIndex(nextToPlay);
+      } else {
+        emptyDropzone.classList.remove('hidden');
+        birdseyeHud.classList.add('hidden');
+        document.getElementById('tc-current').textContent = '00:00:00:00';
+        document.getElementById('tc-total').textContent = '00:00:00:00';
+        document.getElementById('timeline-progress').style.width = '0%';
+        document.getElementById('timeline-thumb').style.left = '0%';
+        showToast(`Terminated "${terminatedName}"`);
+      }
+    }
+
+    function terminatePlaylistIndex(index) {
+      if (index < 0 || index >= playlist.length) return;
+      if (index === currentPlaylistIndex) {
+        terminateActiveMedia();
+        return;
+      }
+      const removed = playlist.splice(index, 1)[0];
+      if (index < currentPlaylistIndex) {
+        currentPlaylistIndex -= 1;
+      }
+      renderPlaylistUI();
+      showToast(`Removed "${removed.name}" from playlist`);
+    }
+
+    function renderPlaylistUI() {
+      const listEl = document.getElementById('playlist-list');
+      document.getElementById('playlist-count-badge').textContent = playlist.length;
+      document.getElementById('playlist-drawer-count').textContent = playlist.length;
+
+      if (playlist.length === 0) {
+        listEl.innerHTML = `<div class="text-center py-8 px-3 text-[11px] text-slate-500">Drop multiple MP3, video, or image files onto the board to queue them here. Drag rows to reorder.</div>`;
+        return;
+      }
+
+      listEl.innerHTML = '';
+      playlist.forEach((item, idx) => {
+        const isActive = idx === currentPlaylistIndex;
+        const row = document.createElement('div');
+        row.draggable = true;
+        row.dataset.index = idx;
+        row.className = `group p-2 rounded-lg border flex items-center gap-2 transition-colors cursor-pointer ${
+          isActive
+            ? 'bg-amber-500/15 border-amber-500/50 text-slate-100'
+            : 'bg-obsidian-850 hover:bg-obsidian-800 border-[#23262e] text-slate-300'
+        }`;
+
+        row.innerHTML = `
+          <span class="text-slate-500 cursor-grab active:cursor-grabbing font-mono text-xs select-none" title="Drag to reorder">⋮⋮</span>
+          <span class="font-mono text-[10px] w-4 text-center ${isActive ? 'text-amber-400 font-bold' : 'text-slate-500'}">${idx + 1}</span>
+          <div class="min-w-0 flex-1">
+            <div class="text-xs font-medium truncate">${escapeHtml(item.name)}</div>
+            <div class="text-[9px] font-mono uppercase ${isActive ? 'text-amber-400' : 'text-slate-500'}">${item.type}${isActive ? ' · ACTIVE' : ''}</div>
+          </div>
+          <button class="pl-remove-btn p-1 rounded hover:bg-red-500/20 text-slate-500 hover:text-red-400 transition-colors cursor-pointer" title="Terminate / Remove from Playlist">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        `;
+
+        row.addEventListener('click', (e) => {
+          if (e.target.closest('.pl-remove-btn')) return;
+          playPlaylistIndex(idx);
+        });
+
+        row.querySelector('.pl-remove-btn').addEventListener('click', (e) => {
+          e.stopPropagation();
+          terminatePlaylistIndex(idx);
+        });
+
+        // Drag-and-drop reordering handlers
+        row.addEventListener('dragstart', (e) => {
+          draggedPlaylistIndex = idx;
+          e.dataTransfer.effectAllowed = 'move';
+          row.classList.add('opacity-50');
+        });
+
+        row.addEventListener('dragend', () => {
+          row.classList.remove('opacity-50');
+          draggedPlaylistIndex = null;
+        });
+
+        row.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'move';
+          row.classList.add('border-amber-400');
+        });
+
+        row.addEventListener('dragleave', () => {
+          row.classList.remove('border-amber-400');
+        });
+
+        row.addEventListener('drop', (e) => {
+          e.preventDefault();
+          row.classList.remove('border-amber-400');
+          if (draggedPlaylistIndex === null || draggedPlaylistIndex === idx) return;
+
+          const activeItem = playlist[currentPlaylistIndex] || null;
+          const [moved] = playlist.splice(draggedPlaylistIndex, 1);
+          playlist.splice(idx, 0, moved);
+
+          if (activeItem) {
+            currentPlaylistIndex = playlist.indexOf(activeItem);
+          }
+          draggedPlaylistIndex = null;
+          renderPlaylistUI();
+        });
+
+        listEl.appendChild(row);
+      });
+    }
+
+    async function loadMediaFile(file, saved = null) {
+      try {
+        video.pause();
+        if (state.objectUrl) {
+          URL.revokeObjectURL(state.objectUrl);
+          state.objectUrl = null;
+        }
+
+        const category = detectMediaCategory(file);
+        const url = URL.createObjectURL(file);
+        state.objectUrl = url;
+        state.sessionId = generateSessionId(file);
+        state.name = file.name;
+        state.type = category;
+
+        // Restore or reset parameters
+        state.fps = saved?.fps || 30;
+        state.playbackRate = saved?.playbackRate || 1.0;
+        state.pitchPreserve = saved?.pitchPreserve !== undefined ? saved.pitchPreserve : true;
+        state.zoom = saved?.zoom || 1.0;
+        state.panX = saved?.panX || 0;
+        state.panY = saved?.panY || 0;
+        state.crispPixels = saved?.crispPixels || false;
+        state.brightness = saved?.brightness ?? 100;
+        state.contrast = saved?.contrast ?? 100;
+        state.saturation = saved?.saturation ?? 100;
+        state.hue = saved?.hue ?? 0;
+        state.sharpness = saved?.sharpness ?? 0;
+        state.rotation = saved?.rotation ?? 0;
+        state.flipH = saved?.flipH ?? false;
+        state.flipV = saved?.flipV ?? false;
+        state.abEnabled = saved?.abEnabled ?? false;
+        state.loopA = saved?.loopA ?? null;
+        state.loopB = saved?.loopB ?? null;
+        state.markers = Array.isArray(saved?.markers) ? saved.markers : [];
+
+        syncControlsFromState();
+
+        if (category === 'video' || category === 'audio') {
+          setupWebAudio();
+          if (audioCtx && audioCtx.state === 'suspended') {
+            audioCtx.resume().catch(() => {});
+          }
+
+          await new Promise((resolve, reject) => {
+            const onLoaded = () => {
+              cleanup();
+              resolve();
+            };
+            const onErr = () => {
+              cleanup();
+              reject(new Error('Media decode failed'));
+            };
+            const cleanup = () => {
+              video.removeEventListener('loadedmetadata', onLoaded);
+              video.removeEventListener('error', onErr);
+            };
+            video.addEventListener('loadedmetadata', onLoaded);
+            video.addEventListener('error', onErr);
+            video.src = url;
+            video.load();
+          });
+
+          if (category === 'video' && video.videoWidth > 0 && video.videoHeight > 0) {
+            state.width = video.videoWidth;
+            state.height = video.videoHeight;
+          } else {
+            state.width = 1280;
+            state.height = 720;
+          }
+
+          stageCanvas.width = state.width;
+          stageCanvas.height = state.height;
+          minimapCanvas.width = 240;
+          minimapCanvas.height = Math.max(90, Math.round(240 * (state.height / state.width)));
+
+          if (saved && saved.currentTime > 0 && saved.currentTime < (video.duration || Infinity)) {
+            video.currentTime = saved.currentTime;
+          }
+
+          setPlaybackRate(state.playbackRate, false);
+          video.loop = playlist.length <= 1 ? state.loopTrack : false;
+          try {
+            await video.play();
+          } catch (e) {
+            // Autoplay policy fallback: user can click Play
+          }
+        } else if (category === 'image') {
+          await new Promise((resolve, reject) => {
+            imgEl.onload = () => resolve();
+            imgEl.onerror = () => reject(new Error('Image load failed'));
+            imgEl.src = url;
+          });
+          state.width = imgEl.naturalWidth || 1280;
+          state.height = imgEl.naturalHeight || 720;
+          stageCanvas.width = state.width;
+          stageCanvas.height = state.height;
+          minimapCanvas.width = 240;
+          minimapCanvas.height = Math.max(90, Math.round(240 * (state.height / state.width)));
+        }
+
+        // Update Top Metadata Bar
+        const extLabel = (file.name.split('.').pop() || category).toUpperCase();
+        document.getElementById('meta-filename').textContent = file.name;
+        document.getElementById('meta-res').textContent = category === 'audio' ? 'AUDIO STUDIO' : `${state.width}×${state.height}`;
+        document.getElementById('meta-fps').textContent = category === 'image' ? 'STILL' : `${state.fps} FPS`;
+        document.getElementById('meta-codec').textContent = extLabel;
+
+        emptyDropzone.classList.add('hidden');
+        birdseyeHud.classList.remove('hidden');
+        updateTerminateVisibility();
+        updatePlayPauseIcons();
+        renderMarkersUI();
+        updateLoopABUI();
+
+        if (!saved) {
+          fitViewportToMedia(false);
+        } else {
+          updateViewportTransform();
+        }
+
+        if (!saved) {
+          // Defer heavy IndexedDB binary blob write slightly so UI & audio start instantaneously
+          setTimeout(() => saveSessionToDB(file), 350);
+        } else {
+          scheduleSave();
+        }
+
+        renderPlaylistUI();
+        showToast(`Loaded: ${file.name}`);
+      } catch (err) {
+        showToast('Unable to decode selected media file');
+      }
+    }
+
+    // =========================================================================
+    // 5. EXTREME VARIABLE SPEED ENGINE (0.01x TO 32.00x)
+    // =========================================================================
+    function sliderToSpeed(sliderVal) {
+      // Logarithmic curve mapping 0..1000 -> 0.01x..32.00x with 1.00x around 565
+      const minLog = Math.log(0.01);
+      const maxLog = Math.log(32.0);
+      const scale = (maxLog - minLog) / 1000;
+      return Math.exp(minLog + scale * sliderVal);
+    }
+
+    function speedToSlider(speed) {
+      const clamped = Math.max(0.01, Math.min(32.0, speed));
+      const minLog = Math.log(0.01);
+      const maxLog = Math.log(32.0);
+      return Math.round((Math.log(clamped) - minLog) / ((maxLog - minLog) / 1000));
+    }
+
+    function setPlaybackRate(rate, announce = true) {
+      const clamped = Math.max(0.01, Math.min(32.0, Number(rate) || 1.0));
+      state.playbackRate = clamped;
+
+      document.getElementById('speed-numeric-input').value = clamped.toFixed(2);
+      document.getElementById('speed-slider').value = speedToSlider(clamped);
+      document.getElementById('quick-speed-cycle').textContent = `${clamped.toFixed(2)}x`;
+
+      if ('preservesPitch' in video) {
+        video.preservesPitch = state.pitchPreserve;
+      }
+
+      const modeBadge = document.getElementById('engine-mode-badge');
+      // Chromium natively supports playbackRate in [0.0625, 16.0]
+      if (clamped >= 0.0625 && clamped <= 16.0) {
+        try {
+          video.playbackRate = clamped;
+          customSteppingActive = false;
+          modeBadge.textContent = 'NATIVE';
+          modeBadge.className = 'px-1.5 py-0.5 rounded bg-obsidian-950 border border-[#262a32] font-mono text-[10px] text-emerald-400';
+        } catch (err) {
+          customSteppingActive = true;
+          video.playbackRate = 1.0;
+          modeBadge.textContent = 'STEP-SYNC';
+          modeBadge.className = 'px-1.5 py-0.5 rounded bg-obsidian-950 border border-[#262a32] font-mono text-[10px] text-amber-400';
+        }
+      } else {
+        customSteppingActive = true;
+        try {
+          video.playbackRate = clamped < 0.0625 ? 0.0625 : 16.0;
+        } catch (e) {
+          video.playbackRate = 1.0;
+        }
+        modeBadge.textContent = 'EXTREME';
+        modeBadge.className = 'px-1.5 py-0.5 rounded bg-obsidian-950 border border-[#262a32] font-mono text-[10px] text-amber-400';
+      }
+
+      if (announce) {
+        showOSD(`${clamped.toFixed(2)}x`);
+      }
+      scheduleSave();
+    }
+
+    function stepFrames(deltaFrames) {
+      if (state.type !== 'video' && state.type !== 'audio') return;
+      video.pause();
+      updatePlayPauseIcons();
+      const frameDur = 1 / (state.fps || 30);
+      const target = Math.max(0, Math.min(video.duration || 0, video.currentTime + deltaFrames * frameDur));
+      video.currentTime = target;
+      showOSD(`${deltaFrames > 0 ? '+' : ''}${deltaFrames}F`);
+      scheduleSave();
+    }
+
+    // =========================================================================
+    // 6. BIRD'S EYE PAN, ZOOM & MINI-MAP NAVIGATOR
+    // =========================================================================
+    function updateViewportTransform() {
+      const rot = state.rotation;
+      const sx = state.flipH ? -1 : 1;
+      const sy = state.flipV ? -1 : 1;
+      transformLayer.style.transform = `translate(${state.panX}px, ${state.panY}px) scale(${state.zoom}) rotate(${rot}deg) scale(${sx}, ${sy})`;
+      stageCanvas.style.imageRendering = state.crispPixels ? 'pixelated' : 'auto';
+
+      const pct = `${Math.round(state.zoom * 100)}%`;
+      document.getElementById('hud-zoom-label').textContent = pct;
+      document.getElementById('footer-zoom-readout').textContent = pct;
+      updateMinimapReticle();
+    }
+
+    function fitViewportToMedia(announce = true) {
+      const vw = viewport.clientWidth || 800;
+      const vh = viewport.clientHeight || 500;
+      const isRotated = state.rotation % 180 !== 0;
+      const mw = isRotated ? state.height : state.width;
+      const mh = isRotated ? state.width : state.height;
+
+      const scaleX = (vw - 32) / mw;
+      const scaleY = (vh - 32) / mh;
+      state.zoom = Math.max(0.05, Math.min(scaleX, scaleY));
+      state.panX = 0;
+      state.panY = 0;
+      updateViewportTransform();
+      if (announce) showOSD(`Fit (${Math.round(state.zoom * 100)}%)`);
+    }
+
+    function setActualPixelZoom() {
+      state.zoom = 1.0;
+      state.panX = 0;
+      state.panY = 0;
+      updateViewportTransform();
+      showOSD('1:1 Native Pixels (100%)');
+    }
+
+    function updateMinimapReticle() {
+      const vw = viewport.clientWidth || 1;
+      const vh = viewport.clientHeight || 1;
+      const dispW = state.width * state.zoom;
+      const dispH = state.height * state.zoom;
+
+      const visWFrac = Math.min(1, vw / Math.max(1, dispW));
+      const visHFrac = Math.min(1, vh / Math.max(1, dispH));
+
+      const centerX = 0.5 - state.panX / Math.max(1, dispW);
+      const centerY = 0.5 - state.panY / Math.max(1, dispH);
+
+      const leftFrac = Math.max(0, Math.min(1 - visWFrac, centerX - visWFrac / 2));
+      const topFrac = Math.max(0, Math.min(1 - visHFrac, centerY - visHFrac / 2));
+
+      minimapReticle.style.left = `${leftFrac * 100}%`;
+      minimapReticle.style.top = `${topFrac * 100}%`;
+      minimapReticle.style.width = `${visWFrac * 100}%`;
+      minimapReticle.style.height = `${visHFrac * 100}%`;
+    }
+
+    // =========================================================================
+    // 7. WEB AUDIO API PRE-AMP GAIN & STEREO VU METERS
+    // =========================================================================
+    function setupWebAudio() {
+      if (audioInitialized) return;
+      try {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AudioContextClass();
+        const source = audioCtx.createMediaElementSource(video);
+        gainNode = audioCtx.createGain();
+        analyserNode = audioCtx.createAnalyser();
+        analyserNode.fftSize = 256;
+        freqDataArray = new Uint8Array(analyserNode.frequencyBinCount);
+        timeDataArray = new Uint8Array(analyserNode.fftSize);
+
+        const splitter = audioCtx.createChannelSplitter(2);
+        analyserL = audioCtx.createAnalyser();
+        analyserR = audioCtx.createAnalyser();
+        analyserL.fftSize = 128;
+        analyserR.fftSize = 128;
+        vuBufL = new Uint8Array(analyserL.frequencyBinCount);
+        vuBufR = new Uint8Array(analyserR.frequencyBinCount);
+
+        source.connect(gainNode);
+        gainNode.connect(analyserNode);
+        analyserNode.connect(splitter);
+        splitter.connect(analyserL, 0);
+        splitter.connect(analyserR, 1);
+        analyserNode.connect(audioCtx.destination);
+        audioInitialized = true;
+      } catch (e) {
+        // Fallback if Web Audio blocked
+      }
+    }
+
+    function setAudioGain(percent) {
+      const val = Math.max(0, Math.min(300, Number(percent) || 100));
+      document.getElementById('gain-value-label').textContent = `${val}%`;
+      if (gainNode) {
+        gainNode.gain.value = val / 100;
+      }
+    }
+
+    function updateVUMeters() {
+      if (!audioInitialized || !analyserL || !analyserR || !vuBufL || !vuBufR) return;
+      analyserL.getByteTimeDomainData(vuBufL);
+      analyserR.getByteTimeDomainData(vuBufR);
+
+      let peakL = 0;
+      let peakR = 0;
+      for (let i = 0; i < vuBufL.length; i++) {
+        const vL = Math.abs(vuBufL[i] - 128);
+        const vR = Math.abs(vuBufR[i] - 128);
+        if (vL > peakL) peakL = vL;
+        if (vR > peakR) peakR = vR;
+      }
+      document.getElementById('vu-bar-l').style.width = `${Math.min(100, Math.round((peakL / 128) * 140))}%`;
+      document.getElementById('vu-bar-r').style.width = `${Math.min(100, Math.round((peakR / 128) * 140))}%`;
+    }
+
+    // =========================================================================
+    // 8. RENDER LOOP, AUDIO VISUALIZER & LIVE COLOR SCOPES
+    // =========================================================================
+    function rebuildAudioStudioBackdrop(title) {
+      const w = 1280;
+      const h = 720;
+      const grad = audioBgCtx.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0, '#0c0e14');
+      grad.addColorStop(1, '#07080b');
+      audioBgCtx.fillStyle = grad;
+      audioBgCtx.fillRect(0, 0, w, h);
+
+      audioBgCtx.strokeStyle = 'rgba(255,255,255,0.04)';
+      audioBgCtx.lineWidth = 1;
+      audioBgCtx.beginPath();
+      for (let x = 0; x < w; x += 64) {
+        audioBgCtx.moveTo(x, 0); audioBgCtx.lineTo(x, h);
+      }
+      for (let y = 0; y < h; y += 64) {
+        audioBgCtx.moveTo(0, y); audioBgCtx.lineTo(w, y);
+      }
+      audioBgCtx.stroke();
+
+      audioBgCtx.fillStyle = '#f59e0b';
+      audioBgCtx.font = '600 18px "JetBrains Mono", monospace';
+      audioBgCtx.fillText('BIRD\'S EYE AUDIO SPECTRUM & OSCILLOSCOPE', 48, 56);
+
+      audioBgCtx.fillStyle = '#e2e8f0';
+      audioBgCtx.font = '600 28px "Inter", sans-serif';
+      audioBgCtx.fillText(title || 'Audio Track', 48, 98);
+      cachedAudioBgTitle = title;
+    }
+
+    function drawAudioStudioVisualizer(ctx, w, h) {
+      if (cachedAudioBgTitle !== state.name) {
+        rebuildAudioStudioBackdrop(state.name);
+      }
+      // Blit pre-rendered static grid & header in a single GPU-accelerated draw call
+      ctx.drawImage(audioBgCanvas, 0, 0, w, h);
+
+      // Spectrum frequency bars
+      const barCount = 64;
+      const barAreaW = w - 96;
+      const barW = (barAreaW / barCount) - 4;
+      const baseY = h * 0.68;
+
+      if (audioInitialized && analyserNode && freqDataArray) {
+        analyserNode.getByteFrequencyData(freqDataArray);
+      }
+
+      const barGrad = ctx.createLinearGradient(0, baseY - h * 0.42, 0, baseY);
+      barGrad.addColorStop(0, '#fbbf24');
+      barGrad.addColorStop(0.6, '#f59e0b');
+      barGrad.addColorStop(1, 'rgba(245, 158, 11, 0.15)');
+      ctx.fillStyle = barGrad;
+
+      for (let i = 0; i < barCount; i++) {
+        const val = (freqDataArray && freqDataArray[i]) ? freqDataArray[i] / 255 : (0.04 + 0.02 * Math.sin(performance.now() * 0.003 + i * 0.3));
+        const barH = Math.max(6, val * (h * 0.42));
+        const x = 48 + i * (barW + 4);
+        const y = baseY - barH;
+        ctx.fillRect(x, y, barW, barH);
+      }
+
+      // Live Stereo Time-Domain Oscilloscope
+      const waveY = h * 0.84;
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+
+      if (audioInitialized && analyserNode && timeDataArray) {
+        analyserNode.getByteTimeDomainData(timeDataArray);
+        const sliceW = (w - 96) / timeDataArray.length;
+        for (let i = 0; i < timeDataArray.length; i++) {
+          const v = (timeDataArray[i] - 128) / 128;
+          const x = 48 + i * sliceW;
+          const y = waveY + v * 70;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+      } else {
+        ctx.moveTo(48, waveY);
+        ctx.lineTo(w - 48, waveY);
+      }
+      ctx.stroke();
+    }
+
+    function updateScopesFromStage() {
+      // Sample stage canvas using reused offscreen buffer for zero allocation overhead
+      const sw = 160;
+      const sh = 90;
+      scopeSampleCtx.drawImage(stageCanvas, 0, 0, sw, sh);
+      const data = scopeSampleCtx.getImageData(0, 0, sw, sh).data;
+
+      // RGB Histogram
+      const rBins = new Uint32Array(64);
+      const gBins = new Uint32Array(64);
+      const bBins = new Uint32Array(64);
+      let maxBin = 1;
+
+      for (let i = 0; i < data.length; i += 4) {
+        const r = data[i] >> 2;
+        const g = data[i + 1] >> 2;
+        const b = data[i + 2] >> 2;
+        if (++rBins[r] > maxBin) maxBin = rBins[r];
+        if (++gBins[g] > maxBin) maxBin = gBins[g];
+        if (++bBins[b] > maxBin) maxBin = bBins[b];
+      }
+
+      const hw = histCanvas.width;
+      const hh = histCanvas.height;
+      histCtx.fillStyle = '#090a0d';
+      histCtx.fillRect(0, 0, hw, hh);
+      histCtx.globalCompositeOperation = 'screen';
+
+      const drawChannel = (bins, color) => {
+        histCtx.fillStyle = color;
+        histCtx.beginPath();
+        histCtx.moveTo(0, hh);
+        for (let x = 0; x < 64; x++) {
+          const px = (x / 63) * hw;
+          const py = hh - (bins[x] / maxBin) * (hh - 6);
+          histCtx.lineTo(px, py);
+        }
+        histCtx.lineTo(hw, hh);
+        histCtx.closePath();
+        histCtx.fill();
+      };
+
+      drawChannel(rBins, 'rgba(239,68,68,0.65)');
+      drawChannel(gBins, 'rgba(34,197,94,0.65)');
+      drawChannel(bBins, 'rgba(59,130,246,0.65)');
+      histCtx.globalCompositeOperation = 'source-over';
+
+      // Luma Waveform
+      const ww = waveCanvas.width;
+      const wh = waveCanvas.height;
+      waveCtx.fillStyle = '#090a0d';
+      waveCtx.fillRect(0, 0, ww, wh);
+      waveCtx.fillStyle = 'rgba(245, 158, 11, 0.35)';
+
+      for (let x = 0; x < sw; x += 2) {
+        const outX = (x / sw) * ww;
+        for (let y = 0; y < sh; y += 2) {
+          const idx = (y * sw + x) * 4;
+          const luma = 0.2126 * data[idx] + 0.7152 * data[idx + 1] + 0.0722 * data[idx + 2];
+          const outY = wh - (luma / 255) * (wh - 4) - 2;
+          waveCtx.fillRect(outX, outY, 2, 2);
+        }
+      }
+    }
+
+    function applyColorFiltersToCanvas() {
+      const sharpAmt = state.sharpness / 100;
+      if (sharpAmt > 0) {
+        const c = 1 + 4 * sharpAmt;
+        const e = -sharpAmt;
+        document.getElementById('sharpen-matrix').setAttribute('kernelMatrix', `0 ${e} 0 ${e} ${c} ${e} 0 ${e} 0`);
+      }
+      const sharpPart = sharpAmt > 0 ? ' url(#sharpness-filter)' : '';
+      stageCanvas.style.filter = `brightness(${state.brightness}%) contrast(${state.contrast}%) saturate(${state.saturation}%) hue-rotate(${state.hue}deg)${sharpPart}`;
+    }
+
+    function renderLoop(now) {
+      const dt = (now - lastRafTime) / 1000;
+      lastRafTime = now;
+
+      if (state.type === 'video' || state.type === 'audio') {
+        // Handle extreme speed stepping outside native Chromium range
+        if (customSteppingActive && !video.paused && video.duration) {
+          const nextT = video.currentTime + dt * state.playbackRate;
+          if (nextT >= video.duration) {
+            if (playlist.length > 1 && document.getElementById('playlist-autoplay-toggle').checked) {
+              playNextInPlaylist();
+            } else if (state.loopTrack) {
+              video.currentTime = 0;
+            } else {
+              video.pause();
+            }
+          } else {
+            video.currentTime = Math.max(0, nextT);
+          }
+        }
+
+        // Handle A-B Loop Region
+        if (state.abEnabled && state.loopA !== null && state.loopB !== null && state.loopB > state.loopA) {
+          if (video.currentTime >= state.loopB || video.currentTime < state.loopA) {
+            video.currentTime = state.loopA;
+          }
+        }
+
+        // Render active visual frame
+        if (state.type === 'video' && video.readyState >= 2) {
+          stageCtx.drawImage(video, 0, 0, stageCanvas.width, stageCanvas.height);
+        } else if (state.type === 'audio') {
+          drawAudioStudioVisualizer(stageCtx, stageCanvas.width, stageCanvas.height);
+        }
+
+        // Update timeline progress & timecode
+        const cur = video.currentTime || 0;
+        const dur = video.duration || 0;
+        const pct = dur > 0 ? (cur / dur) * 100 : 0;
+        document.getElementById('timeline-progress').style.width = `${pct}%`;
+        document.getElementById('timeline-thumb').style.left = `${pct}%`;
+
+        document.getElementById('tc-current').textContent = formatTimecode(cur);
+        document.getElementById('tc-total').textContent = formatTimecode(dur);
+
+        updateVUMeters();
+      } else if (state.type === 'image' && imgEl.complete && imgEl.naturalWidth > 0) {
+        stageCtx.clearRect(0, 0, stageCanvas.width, stageCanvas.height);
+        stageCtx.drawImage(imgEl, 0, 0, stageCanvas.width, stageCanvas.height);
+      }
+
+      // Periodically update Bird's Eye mini-map thumbnail & Scopes (~12 fps)
+      if (state.type !== 'none' && now - lastScopeUpdate > 85) {
+        lastScopeUpdate = now;
+        minimapCtx.drawImage(stageCanvas, 0, 0, minimapCanvas.width, minimapCanvas.height);
+        if (state.activeTab === 'scopes') {
+          updateScopesFromStage();
+        }
+      }
+
+      requestAnimationFrame(renderLoop);
+    }
+
+    // =========================================================================
+    // 9. TIMECODE FORMATTING, MARKERS, A-B LOOP & SNAPSHOT EXPORT
+    // =========================================================================
+    function formatTimecode(sec) {
+      if (!isFinite(sec) || sec < 0) sec = 0;
+      const fps = state.fps || 30;
+      if (state.timecodeMode === 1) {
+        return `${sec.toFixed(3)}s`;
+      }
+      if (state.timecodeMode === 2) {
+        return `F:${Math.floor(sec * fps)}`;
+      }
+      const hrs = Math.floor(sec / 3600);
+      const mins = Math.floor((sec % 3600) / 60);
+      const secs = Math.floor(sec % 60);
+      const frames = Math.floor((sec % 1) * fps);
+      return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}:${String(frames).padStart(2, '0')}`;
+    }
+
+    function formatSecondsSimple(sec) {
+      if (!isFinite(sec) || sec < 0) return '0:00';
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return `${m}:${String(s).padStart(2, '0')}`;
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, (m) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    function addMarkerAtCurrentTime() {
+      if (state.type === 'none') return;
+      const input = document.getElementById('marker-note-input');
+      const note = input.value.trim() || `Marker #${state.markers.length + 1}`;
+      const time = video.currentTime || 0;
+      state.markers.push({ id: Date.now(), time, note });
+      state.markers.sort((a, b) => a.time - b.time);
+      input.value = '';
+      renderMarkersUI();
+      scheduleSave();
+      showToast(`Marker added at ${formatTimecode(time)}`);
+    }
+
+    function renderMarkersUI() {
+      const listEl = document.getElementById('markers-list');
+      const pinsLayer = document.getElementById('timeline-markers-layer');
+      pinsLayer.innerHTML = '';
+
+      if (!state.markers || state.markers.length === 0) {
+        listEl.innerHTML = `<div class="text-center py-6 text-[11px] text-slate-500">No markers dropped yet. Press M during playback.</div>`;
+        return;
+      }
+
+      listEl.innerHTML = '';
+      const dur = video.duration || 0;
+
+      state.markers.forEach((m) => {
+        if (dur > 0) {
+          const pin = document.createElement('div');
+          pin.className = 'w-1.5 h-3 bg-sky-400 rounded-sm absolute top-1 -ml-[3px]';
+          pin.style.left = `${(m.time / dur) * 100}%`;
+          pinsLayer.appendChild(pin);
+        }
+
+        const item = document.createElement('div');
+        item.className = 'p-2 rounded bg-obsidian-850 hover:bg-obsidian-800 border border-[#23262e] flex items-center justify-between gap-2 cursor-pointer';
+        item.innerHTML = `
+          <div class="min-w-0 flex-1">
+            <div class="font-mono text-[10px] text-amber-400">${formatTimecode(m.time)}</div>
+            <div class="text-xs text-slate-200 truncate">${escapeHtml(m.note)}</div>
+          </div>
+          <button class="del-marker-btn p-1 text-slate-500 hover:text-red-400 cursor-pointer" title="Delete Marker">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        `;
+        item.addEventListener('click', (e) => {
+          if (e.target.closest('.del-marker-btn')) return;
+          video.currentTime = m.time;
+        });
+        item.querySelector('.del-marker-btn').addEventListener('click', (e) => {
+          e.stopPropagation();
+          state.markers = state.markers.filter((x) => x.id !== m.id);
+          renderMarkersUI();
+          scheduleSave();
+        });
+        listEl.appendChild(item);
+      });
+    }
+
+    function updateLoopABUI() {
+      document.getElementById('loop-a-label').textContent = state.loopA !== null ? formatSecondsSimple(state.loopA) : '--:--';
+      document.getElementById('loop-b-label').textContent = state.loopB !== null ? formatSecondsSimple(state.loopB) : '--:--';
+      const hl = document.getElementById('timeline-ab-highlight');
+      const dur = video.duration || 0;
+      if (state.abEnabled && state.loopA !== null && state.loopB !== null && state.loopB > state.loopA && dur > 0) {
+        hl.classList.remove('hidden');
+        hl.style.left = `${(state.loopA / dur) * 100}%`;
+        hl.style.width = `${((state.loopB - state.loopA) / dur) * 100}%`;
+      } else {
+        hl.classList.add('hidden');
+      }
+    }
+
+    function exportHighResSnapshot() {
+      if (state.type === 'none') {
+        showToast('Load media before taking a snapshot');
+        return;
+      }
+      stageCanvas.toBlob((blob) => {
+        if (!blob) return;
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `BirdsEye_${(state.name || 'frame').replace(/\.[^/.]+$/, '')}_${Date.now()}.png`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast('Exported Full-Resolution PNG Snapshot');
+      }, 'image/png');
+    }
+
+    function generateCalibrationClip() {
+      // Generates a crisp procedural calibration WebM video in-browser for instant testing
+      const c = document.createElement('canvas');
+      c.width = 1280;
+      c.height = 720;
+      const ctx = c.getContext('2d');
+      const stream = c.captureStream(30);
+      const recorder = new MediaRecorder(stream, { mimeType: 'video/webm' });
+      const chunks = [];
+      recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
+      recorder.onstop = () => {
+        const blob = new Blob(chunks, { type: 'video/webm' });
+        const file = new File([blob], 'BirdsEye_Calibration_1280x720.webm', { type: 'video/webm' });
+        handleIncomingFiles([file]);
+      };
+
+      recorder.start();
+      let frame = 0;
+      const totalFrames = 90;
+      const drawTestFrame = () => {
+        ctx.fillStyle = '#090a0d';
+        ctx.fillRect(0, 0, 1280, 720);
+
+        // SMPTE-inspired color bars
+        const colors = ['#e2e8f0', '#facc15', '#22d3ee', '#4ade80', '#e879f9', '#ef4444', '#3b82f6'];
+        colors.forEach((col, i) => {
+          ctx.fillStyle = col;
+          ctx.fillRect(i * (1280 / 7), 0, 1280 / 7 + 1, 460);
+        });
+
+        // Moving sweep indicator
+        const sweepX = ((frame / totalFrames) * 1180) + 50;
+        ctx.fillStyle = '#111827';
+        ctx.fillRect(0, 460, 1280, 260);
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(sweepX - 6, 475, 12, 230);
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = '600 26px "JetBrains Mono", monospace';
+        ctx.fillText(`BIRD'S EYE CALIBRATION SIGNAL  |  FRAME ${String(frame).padStart(3, '0')} / ${totalFrames}`, 48, 535);
+        ctx.font = '400 16px "JetBrains Mono", monospace';
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillText('1280x720 @ 30FPS  ·  SCROLL WHEEL TO ZOOM 1600%  ·  DRAG TO PAN', 48, 575);
+
+        frame++;
+        if (frame <= totalFrames) {
+          requestAnimationFrame(drawTestFrame);
+        } else {
+          recorder.stop();
+        }
+      };
+      drawTestFrame();
+    }
+
+    // =========================================================================
+    // 10. UI SYNCHRONIZATION & EVENT BINDINGS
+    // =========================================================================
+    function syncControlsFromState() {
+      document.getElementById('fps-select').value = String(state.fps);
+      document.getElementById('pitch-lock-toggle').checked = state.pitchPreserve;
+      document.getElementById('ab-loop-enabled').checked = state.abEnabled;
+
+      document.getElementById('slider-brightness').value = state.brightness;
+      document.getElementById('val-brightness').textContent = `${state.brightness}%`;
+      document.getElementById('slider-contrast').value = state.contrast;
+      document.getElementById('val-contrast').textContent = `${state.contrast}%`;
+      document.getElementById('slider-saturation').value = state.saturation;
+      document.getElementById('val-saturation').textContent = `${state.saturation}%`;
+      document.getElementById('slider-hue').value = state.hue;
+      document.getElementById('val-hue').textContent = `${state.hue}°`;
+      document.getElementById('slider-sharpness').value = state.sharpness;
+      document.getElementById('val-sharpness').textContent = `${state.sharpness}%`;
+
+      applyColorFiltersToCanvas();
+    }
+
+    function updatePlayPauseIcons() {
+      const paused = video.paused || state.type === 'none' || state.type === 'image';
+      document.getElementById('icon-play').classList.toggle('hidden', !paused);
+      document.getElementById('icon-pause').classList.toggle('hidden', paused);
+    }
+
+    function togglePlayPause() {
+      if (state.type !== 'video' && state.type !== 'audio') return;
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+      if (video.paused) {
+        video.play().catch(() => {});
+      } else {
+        video.pause();
+        scheduleSave();
+      }
+      updatePlayPauseIcons();
+    }
+
+    function toggleCinemaFullscreen() {
+      const isCinema = document.body.classList.toggle('cinema-mode');
+      if (isCinema) {
+        if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+          document.documentElement.requestFullscreen().catch(() => {});
+        }
+      } else {
+        if (document.fullscreenElement && document.exitFullscreen) {
+          document.exitFullscreen().catch(() => {});
+        }
+      }
+      setTimeout(() => fitViewportToMedia(false), 120);
+    }
+
+    document.addEventListener('fullscreenchange', () => {
+      if (!document.fullscreenElement && document.body.classList.contains('cinema-mode')) {
+        document.body.classList.remove('cinema-mode');
+        setTimeout(() => fitViewportToMedia(false), 120);
+      }
+    });
+
+    // File Input & Drag-and-Drop Board Listeners
+    const fileInput = document.getElementById('file-input');
+    document.getElementById('open-file-btn').addEventListener('click', () => fileInput.click());
+    document.getElementById('empty-open-btn').addEventListener('click', () => fileInput.click());
+    document.getElementById('playlist-add-btn').addEventListener('click', () => fileInput.click());
+    document.getElementById('load-demo-btn').addEventListener('click', generateCalibrationClip);
+
+    fileInput.addEventListener('change', (e) => {
+      if (e.target.files && e.target.files.length > 0) {
+        handleIncomingFiles(e.target.files);
+        e.target.value = '';
+      }
+    });
+
+    viewport.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropzoneBox.classList.add('border-amber-400', 'bg-obsidian-850');
+    });
+
+    viewport.addEventListener('dragleave', () => {
+      dropzoneBox.classList.remove('border-amber-400', 'bg-obsidian-850');
+    });
+
+    viewport.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropzoneBox.classList.remove('border-amber-400', 'bg-obsidian-850');
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+        handleIncomingFiles(e.dataTransfer.files);
+      }
+    });
+
+    // Terminate Buttons
+    document.getElementById('terminate-btn').addEventListener('click', terminateActiveMedia);
+    document.getElementById('transport-terminate-btn').addEventListener('click', terminateActiveMedia);
+
+    // Playlist & Vault Drawer Toggles
+    const playlistDrawer = document.getElementById('playlist-drawer');
+    const vaultDrawer = document.getElementById('vault-drawer');
+
+    document.getElementById('playlist-toggle-btn').addEventListener('click', () => {
+      vaultDrawer.classList.add('hidden');
+      playlistDrawer.classList.toggle('hidden');
+    });
+    document.getElementById('playlist-close-btn').addEventListener('click', () => playlistDrawer.classList.add('hidden'));
+    document.getElementById('playlist-prev-btn').addEventListener('click', playPrevInPlaylist);
+    document.getElementById('playlist-next-btn').addEventListener('click', playNextInPlaylist);
+    document.getElementById('playlist-clear-btn').addEventListener('click', () => {
+      playlist = [];
+      currentPlaylistIndex = -1;
+      renderPlaylistUI();
+      showToast('Playlist queue cleared');
+    });
+
+    document.getElementById('vault-toggle-btn').addEventListener('click', () => {
+      playlistDrawer.classList.add('hidden');
+      vaultDrawer.classList.toggle('hidden');
+      refreshVaultUI();
+    });
+    document.getElementById('vault-close-btn').addEventListener('click', () => vaultDrawer.classList.add('hidden'));
+
+    // Inspector Toggle & Tabs
+    document.getElementById('inspector-toggle-btn').addEventListener('click', () => {
+      document.getElementById('inspector-panel').classList.toggle('hidden');
+      setTimeout(() => fitViewportToMedia(false), 60);
+    });
+
+    document.querySelectorAll('.insp-tab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const tab = btn.dataset.tab;
+        state.activeTab = tab;
+        document.querySelectorAll('.insp-tab').forEach((b) => {
+          b.classList.remove('border-amber-500', 'text-amber-400');
+          b.classList.add('border-transparent', 'text-slate-400');
+        });
+        btn.classList.add('border-amber-500', 'text-amber-400');
+        btn.classList.remove('border-transparent', 'text-slate-400');
+
+        document.querySelectorAll('.insp-pane').forEach((p) => p.classList.add('hidden'));
+        document.getElementById(`tab-${tab}`).classList.remove('hidden');
+      });
+    });
+
+    // Fullscreen & Snapshot
+    document.getElementById('fullscreen-btn').addEventListener('click', toggleCinemaFullscreen);
+    document.getElementById('exit-cinema-btn').addEventListener('click', toggleCinemaFullscreen);
+    document.getElementById('snapshot-btn').addEventListener('click', exportHighResSnapshot);
+
+    // Viewport Mouse Wheel Zoom (Cursor-Centered) & Drag Pan
+    viewport.addEventListener('wheel', (e) => {
+      if (state.type === 'none') return;
+      e.preventDefault();
+      const rect = viewport.getBoundingClientRect();
+      const cursorX = e.clientX - rect.left - rect.width / 2;
+      const cursorY = e.clientY - rect.top - rect.height / 2;
+
+      const factor = e.deltaY < 0 ? 1.14 : 1 / 1.14;
+      const newZoom = Math.max(0.1, Math.min(16.0, state.zoom * factor));
+      const scaleRatio = newZoom / state.zoom;
+
+      state.panX = cursorX - (cursorX - state.panX) * scaleRatio;
+      state.panY = cursorY - (cursorY - state.panY) * scaleRatio;
+      state.zoom = newZoom;
+      updateViewportTransform();
+    }, { passive: false });
+
+    viewport.addEventListener('mousedown', (e) => {
+      if (state.type === 'none' || e.button !== 0) return;
+      if (e.target.closest('#birdseye-hud') || e.target.closest('#cinema-exit-hud')) return;
+      state.isPanning = true;
+      state.panStartX = e.clientX - state.panX;
+      state.panStartY = e.clientY - state.panY;
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!state.isPanning) return;
+      state.panX = e.clientX - state.panStartX;
+      state.panY = e.clientY - state.panStartY;
+      updateViewportTransform();
+    });
+
+    window.addEventListener('mouseup', () => {
+      if (state.isPanning) {
+        state.isPanning = false;
+        scheduleSave();
+      }
+    });
+
+    // Bird's Eye Mini-Map Click-to-Pan & Zoom Buttons
+    minimapContainer.addEventListener('mousedown', (e) => {
+      e.stopPropagation();
+      const rect = minimapContainer.getBoundingClientRect();
+      const fracX = (e.clientX - rect.left) / rect.width;
+      const fracY = (e.clientY - rect.top) / rect.height;
+      const dispW = state.width * state.zoom;
+      const dispH = state.height * state.zoom;
+      state.panX = (0.5 - fracX) * dispW;
+      state.panY = (0.5 - fracY) * dispH;
+      updateViewportTransform();
+    });
+
+    document.getElementById('fit-zoom-btn').addEventListener('click', () => fitViewportToMedia(true));
+    document.getElementById('actual-zoom-btn').addEventListener('click', setActualPixelZoom);
+    document.getElementById('crisp-toggle-btn').addEventListener('click', (e) => {
+      state.crispPixels = !state.crispPixels;
+      e.currentTarget.classList.toggle('text-amber-400', state.crispPixels);
+      e.currentTarget.classList.toggle('border-amber-500/50', state.crispPixels);
+      updateViewportTransform();
+      showToast(state.crispPixels ? 'Crisp Nearest-Neighbor Pixels ON' : 'Smooth Bilinear Filtering ON');
+    });
+
+    // Speed Controls
+    document.getElementById('speed-slider').addEventListener('input', (e) => {
+      setPlaybackRate(sliderToSpeed(Number(e.target.value)), true);
+    });
+    document.getElementById('speed-numeric-input').addEventListener('change', (e) => {
+      setPlaybackRate(parseFloat(e.target.value), true);
+    });
+    document.querySelectorAll('.speed-preset').forEach((btn) => {
+      btn.addEventListener('click', () => setPlaybackRate(parseFloat(btn.dataset.speed), true));
+    });
+    document.getElementById('quick-speed-cycle').addEventListener('click', () => {
+      const cycle = [0.1, 0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0];
+      const next = cycle.find((s) => s > state.playbackRate + 0.01) || cycle[0];
+      setPlaybackRate(next, true);
+    });
+    document.getElementById('pitch-lock-toggle').addEventListener('change', (e) => {
+      state.pitchPreserve = e.target.checked;
+      setPlaybackRate(state.playbackRate, false);
+    });
+
+    // Frame Stepping & FPS
+    document.getElementById('fps-select').addEventListener('change', (e) => {
+      state.fps = parseFloat(e.target.value) || 30;
+      document.getElementById('meta-fps').textContent = `${state.fps} FPS`;
+      scheduleSave();
+    });
+    document.getElementById('step-back-10').addEventListener('click', () => stepFrames(-10));
+    document.getElementById('step-back-1').addEventListener('click', () => stepFrames(-1));
+    document.getElementById('step-fwd-1').addEventListener('click', () => stepFrames(1));
+    document.getElementById('step-fwd-10').addEventListener('click', () => stepFrames(10));
+    document.getElementById('transport-step-back').addEventListener('click', () => stepFrames(-1));
+    document.getElementById('transport-step-fwd').addEventListener('click', () => stepFrames(1));
+
+    // A-B Loop Region
+    document.getElementById('set-loop-a').addEventListener('click', () => {
+      state.loopA = video.currentTime || 0;
+      state.abEnabled = true;
+      document.getElementById('ab-loop-enabled').checked = true;
+      updateLoopABUI();
+      scheduleSave();
+    });
+    document.getElementById('set-loop-b').addEventListener('click', () => {
+      state.loopB = video.currentTime || 0;
+      state.abEnabled = true;
+      document.getElementById('ab-loop-enabled').checked = true;
+      updateLoopABUI();
+      scheduleSave();
+    });
+    document.getElementById('clear-loop-ab').addEventListener('click', () => {
+      state.loopA = null;
+      state.loopB = null;
+      state.abEnabled = false;
+      document.getElementById('ab-loop-enabled').checked = false;
+      updateLoopABUI();
+      scheduleSave();
+    });
+    document.getElementById('ab-loop-enabled').addEventListener('change', (e) => {
+      state.abEnabled = e.target.checked;
+      updateLoopABUI();
+    });
+
+    // Audio Gain & Volume
+    document.getElementById('audio-gain-slider').addEventListener('input', (e) => setAudioGain(e.target.value));
+    document.getElementById('volume-slider').addEventListener('input', (e) => {
+      video.volume = parseFloat(e.target.value);
+      video.muted = video.volume === 0;
+      document.getElementById('icon-vol-on').classList.toggle('hidden', video.muted);
+      document.getElementById('icon-vol-off').classList.toggle('hidden', !video.muted);
+    });
+    document.getElementById('mute-btn').addEventListener('click', () => {
+      video.muted = !video.muted;
+      document.getElementById('icon-vol-on').classList.toggle('hidden', video.muted);
+      document.getElementById('icon-vol-off').classList.toggle('hidden', !video.muted);
+    });
+
+    // Optics Sliders & Transforms
+    const bindOpticSlider = (id, key, suffix) => {
+      document.getElementById(`slider-${id}`).addEventListener('input', (e) => {
+        state[key] = Number(e.target.value);
+        document.getElementById(`val-${id}`).textContent = `${state[key]}${suffix}`;
+        applyColorFiltersToCanvas();
+        scheduleSave();
+      });
+    };
+    bindOpticSlider('brightness', 'brightness', '%');
+    bindOpticSlider('contrast', 'contrast', '%');
+    bindOpticSlider('saturation', 'saturation', '%');
+    bindOpticSlider('hue', 'hue', '°');
+    bindOpticSlider('sharpness', 'sharpness', '%');
+
+    document.getElementById('reset-color-btn').addEventListener('click', () => {
+      state.brightness = 100;
+      state.contrast = 100;
+      state.saturation = 100;
+      state.hue = 0;
+      state.sharpness = 0;
+      syncControlsFromState();
+      scheduleSave();
+    });
+
+    document.querySelectorAll('.look-preset').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const look = btn.dataset.look;
+        if (look === 'neutral') {
+          state.brightness = 100; state.contrast = 100; state.saturation = 100; state.hue = 0;
+        } else if (look === 'shadow-boost') {
+          state.brightness = 145; state.contrast = 115; state.saturation = 105; state.hue = 0;
+        } else if (look === 'mono-luma') {
+          state.brightness = 105; state.contrast = 125; state.saturation = 0; state.hue = 0;
+        }
+        syncControlsFromState();
+        scheduleSave();
+      });
+    });
+
+    document.getElementById('rotate-90-btn').addEventListener('click', () => {
+      state.rotation = (state.rotation + 90) % 360;
+      updateViewportTransform();
+      scheduleSave();
+    });
+    document.getElementById('flip-h-btn').addEventListener('click', () => {
+      state.flipH = !state.flipH;
+      updateViewportTransform();
+      scheduleSave();
+    });
+    document.getElementById('flip-v-btn').addEventListener('click', () => {
+      state.flipV = !state.flipV;
+      updateViewportTransform();
+      scheduleSave();
+    });
+
+    document.getElementById('grid-toggle').addEventListener('change', (e) => {
+      document.getElementById('grid-overlay').classList.toggle('hidden', !e.target.checked);
+    });
+
+    document.getElementById('matte-select').addEventListener('change', (e) => {
+      const val = e.target.value;
+      const overlay = document.getElementById('crop-matte-overlay');
+      const box = document.getElementById('crop-matte-box');
+      if (val === 'none') {
+        overlay.classList.add('hidden');
+        overlay.classList.remove('flex');
+        return;
+      }
+      const ratio = parseFloat(val);
+      const vw = viewport.clientWidth * 0.88;
+      const vh = viewport.clientHeight * 0.88;
+      let bw = vw;
+      let bh = vw / ratio;
+      if (bh > vh) {
+        bh = vh;
+        bw = vh * ratio;
+      }
+      box.style.width = `${Math.round(bw)}px`;
+      box.style.height = `${Math.round(bh)}px`;
+      overlay.classList.remove('hidden');
+      overlay.classList.add('flex');
+    });
+
+    // Markers
+    document.getElementById('add-marker-btn').addEventListener('click', addMarkerAtCurrentTime);
+    document.getElementById('marker-note-input').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') addMarkerAtCurrentTime();
+    });
+
+    // Timeline Scrubber Seeking
+    const timelineTrack = document.getElementById('timeline-track');
+    let isScrubbing = false;
+
+    function seekFromPointer(clientX) {
+      if (state.type !== 'video' && state.type !== 'audio') return;
+      const rect = timelineTrack.getBoundingClientRect();
+      const frac = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      if (video.duration) {
+        video.currentTime = frac * video.duration;
+      }
+    }
+
+    timelineTrack.addEventListener('mousedown', (e) => {
+      isScrubbing = true;
+      seekFromPointer(e.clientX);
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (isScrubbing) seekFromPointer(e.clientX);
+    });
+    window.addEventListener('mouseup', () => {
+      if (isScrubbing) {
+        isScrubbing = false;
+        scheduleSave();
+      }
+    });
+
+    // Transport Play/Pause, Loop, Timecode Mode, Auto-Advance
+    document.getElementById('play-pause-btn').addEventListener('click', togglePlayPause);
+    document.getElementById('loop-toggle-btn').addEventListener('click', (e) => {
+      state.loopTrack = !state.loopTrack;
+      video.loop = playlist.length <= 1 ? state.loopTrack : false;
+      e.currentTarget.classList.toggle('text-amber-400', state.loopTrack);
+      e.currentTarget.classList.toggle('text-slate-500', !state.loopTrack);
+      showToast(state.loopTrack ? 'Track Loop Enabled' : 'Track Loop Disabled');
+    });
+    document.getElementById('timecode-display-btn').addEventListener('click', () => {
+      state.timecodeMode = (state.timecodeMode + 1) % 3;
+    });
+
+    video.addEventListener('play', updatePlayPauseIcons);
+    video.addEventListener('pause', updatePlayPauseIcons);
+    video.addEventListener('ended', () => {
+      updatePlayPauseIcons();
+      if (playlist.length > 1 && document.getElementById('playlist-autoplay-toggle').checked) {
+        playNextInPlaylist();
+      } else if (state.loopTrack) {
+        video.currentTime = 0;
+        video.play().catch(() => {});
+      }
+    });
+
+    // Global Keyboard Shortcuts
+    window.addEventListener('keydown', (e) => {
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        togglePlayPause();
+      } else if (e.key === ',') {
+        e.preventDefault();
+        stepFrames(-1);
+      } else if (e.key === '.') {
+        e.preventDefault();
+        stepFrames(1);
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        if (video.duration) video.currentTime = Math.max(0, video.currentTime - 5);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        if (video.duration) video.currentTime = Math.min(video.duration, video.currentTime + 5);
+      } else if (e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        toggleCinemaFullscreen();
+      } else if (e.key.toLowerCase() === 'm') {
+        e.preventDefault();
+        addMarkerAtCurrentTime();
+      } else if (e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        exportHighResSnapshot();
+      } else if (e.key === '0') {
+        e.preventDefault();
+        fitViewportToMedia(true);
+      } else if (e.key === '1') {
+        e.preventDefault();
+        setActualPixelZoom();
+      } else if (e.key.toLowerCase() === 'i') {
+        document.getElementById('set-loop-a').click();
+      } else if (e.key.toLowerCase() === 'o') {
+        document.getElementById('set-loop-b').click();
+      } else if (e.key === 'Delete' || e.key === 'Backspace') {
+        if (state.type !== 'none') {
+          e.preventDefault();
+          terminateActiveMedia();
+        }
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      if (state.type !== 'none') updateMinimapReticle();
+    });
+
+    // Boot Application
+    window.onload = async function () {
+      await initIndexedDB();
+      updateTerminateVisibility();
+      requestAnimationFrame(renderLoop);
+    };
+  </script>
+</body>
+</html>
